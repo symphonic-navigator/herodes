@@ -214,17 +214,24 @@ A method is `<driver>:<method>`, e.g. `eudi:av-app`, `eudi:wallet`, `yoti:digita
 
 A profile is an ordered list of methods; the order is the display order. Profiles may set `euCertifiedOnly: true`: the loader then refuses (fail closed) any method that is not `euCertified`, and any `declared` or `estimated` method. Profiles may also set `zkpOnly: true`: the loader refuses any method that is not `zkp`, and the `eudi` driver then requests only ZKP presentations, so a wallet without ZKP support cannot complete the check.
 
+A profile may also have a **`fallback`** list: methods shown below the main ones under "Other ways to confirm your age". The switches apply to `methods` only; `fallback` is the operator's explicit choice of what to offer people who cannot use the main methods. Herodes cannot know who has a wallet or the EU app, so the person chooses.
+
+**People without a wallet.** The EU age verification app works standalone, without an EUDI wallet, and presents by zero-knowledge proof. People get their proof of age into it with a passport or ID card (NFC), a national eID, a banking app, or in person (for example at a post office), depending on the Member State. So "no wallet" mostly means "use the EU app", and `eudi:av-app` and `eudi:wallet` are two ZKP methods, which matches the guidelines' call for more than one method. The real gaps, as of December 2026: the app is piloted in seven Member States (Cyprus, Denmark, France, Greece, Ireland, Italy, Spain), not in Austria; and people without a smartphone depend on a national offline activation that not every state offers. No ZKP method without a device exists. That is what `fallback` covers until the national solutions are everywhere.
+
 The documentation ships two example profiles (brief 3.5), now shaped by the KIDS Act proposal:
 
 ```yaml
 eu:
   euCertifiedOnly: true
-  methods: [eudi:av-app, eudi:wallet]      # free national solutions first
+  methods: [eudi:av-app, eudi:wallet]                 # free national solutions first
+  fallback: [yoti:digital-id, didit:id-document]      # until the KIDS Act applies; see below
 commercial-only:
   methods: [yoti:digital-id, didit:id-document, yoti:age-estimation]
 ```
 
-A commercial method enters `eu` only once its attestation is certified under the scheme (K1). Why `euCertifiedOnly` as a switch and not a check on the profile's name: names are the operator's, the rule should be visible in the configuration. The docs state plainly: `declared` never belongs in an EU profile; `estimated` is transitional for EU use at most.
+Once the KIDS Act applies with Art. 28(3) as proposed, the operator sets `zkpOnly: true` and removes `fallback` from `eu`; people who then have no method see the S8 page with the complaint contact (5.5). The docs say so next to the example.
+
+A commercial method enters `eu` `methods` only once its attestation is certified under the scheme (K1). Why `euCertifiedOnly` as a switch and not a check on the profile's name: names are the operator's, the rule should be visible in the configuration. The docs state plainly: `declared` never belongs in an EU profile; `estimated` is transitional for EU use at most.
 
 ### 6.3 Driver interface
 
@@ -315,7 +322,7 @@ tenants:
         returnUris: [https://shop.acme.example/age/return]
         defaultProfile: eu
         profiles:
-          eu: { euCertifiedOnly: true, methods: [eudi:av-app, eudi:wallet] }
+          eu: { euCertifiedOnly: true, methods: [eudi:av-app, eudi:wallet], fallback: [yoti:digital-id] }
           commercial-only: { methods: [yoti:digital-id] }
 ```
 
@@ -344,7 +351,7 @@ Checked on 2026-12-06. The EU KIDS Act is still the Commission proposal COM(2026
 | Question (K4) | Finding | Consequence for Herodes |
 |---|---|---|
 | Must providers use certified EU solutions **exclusively** (Art. 29)? | Yes, but for the **account gate** (Art. 6, the under-15 rule for social networking and video sharing): Art. 29(2) as quoted, "rely exclusively on an EU age verification solution using an EU proof of age attestation, provided by a third party". For setting aside the Chapter III safety-by-design defaults once a user is shown to be an adult (Art. 8; recital 25), Art. 29(4) allows other age assurance methods if they meet Articles 27 and 28. | Chris's products are adult-only, so they rely on the Art. 8 route: an adult established by age assurance. The certified EU solutions satisfy every route; commercial methods only the Art. 8 route, and only if they meet Art. 28. K1 stands: certified first, and `euCertifiedOnly` for profiles that must serve the account gate. |
-| Is ZKP **mandatory** (Art. 28)? | Yes as proposed: Art. 28(3), quoted identically by all three sources, "Any age assurance measure shall be zero knowledge proof." The term is not defined in the proposal (the EDPS asked for a definition, per one source). Recitals 51 and 53 say the same. | Stronger than the review assumed. Methods get a `zkp` field and profiles a `zkpOnly` switch (6.1, 6.2). The commercial drivers are not ZKP today, so under the text as proposed they would not belong in any EU profile. The example `eu` profile ships without `zkpOnly` while the act is a proposal; Chris decides before release (13). |
+| Is ZKP **mandatory** (Art. 28)? | Yes as proposed: Art. 28(3), quoted identically by all three sources, "Any age assurance measure shall be zero knowledge proof." The term is not defined in the proposal (the EDPS asked for a definition, per one source). Recitals 51 and 53 say the same. | Stronger than the review assumed. Methods get a `zkp` field and profiles a `zkpOnly` switch (6.1, 6.2). The commercial drivers are not ZKP today, so under the text as proposed they would not belong in any EU profile. The example `eu` profile ships without `zkpOnly` and with a commercial `fallback` while the act is a proposal, because the EU app is not yet available everywhere (6.2). |
 | Complaint about an age result (Art. 29(5))? | Not confirmed in the article text. Recital 55 asks for an "effective internal complaint-handling mechanism", electronic and free of charge; Art. 21 is a complaint to the authority about infringements. | K3 stands, for this recital and for GDPR Art. 22: `complaintContact` is required (7.3). |
 | Small and micro enterprises exempt? | No. Memorandum: "small and micro enterprises are not exempted from this Regulation". Exemptions are by kind of service (non-profit encyclopaedias, research, open-source platforms), not by size. | The blocking-page snippet in `docs/copy.md` is accurate. |
 | Application date (Art. 43) | Six months after entry into force, per the commentaries; one notes the date is still bracketed in the proposal. | No date in Herodes; re-check before each release. |
@@ -401,6 +408,6 @@ Made in this spec, for Chris's review in the PR:
 - `confirm_email` request field next to `subject` (DAC 5.1), so an app can have Herodes confirm an address it already knows and still look it up later.
 - **Inactivity expiry for confirmations** (4.3): without a re-verification period, a confirmation nobody used for 730 days expires. Why: every record needs an expiry for M2, a fixed far date would be an arbitrary forced re-verification, and storage limitation (GDPR Art. 5(1)(e)) favours deleting what nobody uses. Price: someone who has not used any of the tenant's apps for two years verifies again. Set `inactivityDays: null` to keep the far date instead.
 - `euCertifiedOnly` and `zkpOnly` profile switches for K1 and K2 (6.2).
-- Whether the shipped `eu` example sets `zkpOnly`: not yet, while the KIDS Act is a proposal; to be decided by Chris before the first release (section 10).
+- `fallback` list on profiles for people without the EU app or a wallet (6.2); the `eu` example uses it until the KIDS Act applies, then switches to `zkpOnly` (pending Chris's choice in the thread).
 - `complaintContact` as a required tenant setting for K3 (7.3).
 - Cost counters and statistics in MongoDB, `herodes stats` instead of a metrics endpoint (5.4, 5.6).

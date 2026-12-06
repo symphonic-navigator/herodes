@@ -54,6 +54,10 @@ Pick one. Each shows us only whether you are 18 or older.
 - EU age verification app
 - {provider} — *check with an ID document or a selfie, handled by {provider}*
 
+*(when the profile has a fallback, below the list:)*
+**Other ways to confirm your age** — no EU age verification app or wallet? 
+- {provider} — *check with an ID document, handled by {provider}*
+
 ### Wallet (desktop default)
 **Scan with your wallet app**
 [QR code]
