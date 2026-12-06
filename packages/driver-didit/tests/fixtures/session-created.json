@@ -1,0 +1,12 @@
+{
+  "session_id": "11111111-2222-4333-8444-555555555555",
+  "session_number": 43762,
+  "session_token": "abcdef123456",
+  "url": "https://verify.didit.me/en/session/abcdef123456",
+  "vendor_data": "reference",
+  "metadata": null,
+  "status": "Not Started",
+  "workflow_id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+  "workflow_version": 1,
+  "callback": "https://age.example.org/t/acme/drivers/didit/return"
+}

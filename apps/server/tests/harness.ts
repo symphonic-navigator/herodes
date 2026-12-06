@@ -225,7 +225,7 @@ export async function startHarness(opts: HarnessOptions = {}): Promise<Harness> 
   opts.edit?.(config, env);
   const capture = new Capture();
   capture.start();
-  const drivers = driverRegistry({ HERODES_ENABLE_MOCK_DRIVER: 'true' });
+  const drivers = driverRegistry({ ...env, HERODES_ENABLE_MOCK_DRIVER: 'true' });
   const configYaml = stringify(config);
   const loaded = loadConfig(configYaml, env, drivers);
   const mongo = new MongoClient(MONGO_BASE, { monitorCommands: false });

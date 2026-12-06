@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Manual: runs the yoti and didit drivers against the providers' real
+# sandboxes (spike 1B, docs/findings/yoti-didit.md). CI uses provider mocks
+# written from the public documentation; this job checks them against the
+# real services once sandbox keys exist as repository secrets, and uploads
+# what the providers answered (`recorded/`) so the fixtures can be replaced
+# by recordings. A provider whose secrets are missing is skipped.
+#
+# Secrets: YOTI_SDK_ID, YOTI_API_KEY, YOTI_NOTIFICATION_KEY (Yoti's published
+# PEM), optional YOTI_API_URL and YOTI_SERVICE_URL (sandbox hosts);
+# DIDIT_API_KEY (sandbox application), DIDIT_WEBHOOK_SECRET,
+# DIDIT_WORKFLOW_ID_DOCUMENT, optional DIDIT_WORKFLOW_AGE_ESTIMATION and
+# DIDIT_WORKFLOW_KYC (a non-ISO workflow, to check that it is refused).
+name: Sandbox (yoti, didit)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sandbox:
+    name: Drivers against the provider sandboxes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.14.0
+          cache: pnpm
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Yoti sandbox
+        env:
+          YOTI_SDK_ID: ${{ secrets.YOTI_SDK_ID }}
+          YOTI_API_KEY: ${{ secrets.YOTI_API_KEY }}
+          YOTI_NOTIFICATION_KEY: ${{ secrets.YOTI_NOTIFICATION_KEY }}
+          YOTI_API_URL: ${{ secrets.YOTI_API_URL }}
+          YOTI_SERVICE_URL: ${{ secrets.YOTI_SERVICE_URL }}
+        run: bun packages/driver-yoti/tests/sandbox.ts
+      - name: Didit sandbox
+        if: ${{ !cancelled() }}
+        env:
+          DIDIT_API_KEY: ${{ secrets.DIDIT_API_KEY }}
+          DIDIT_WEBHOOK_SECRET: ${{ secrets.DIDIT_WEBHOOK_SECRET }}
+          DIDIT_WORKFLOW_ID_DOCUMENT: ${{ secrets.DIDIT_WORKFLOW_ID_DOCUMENT }}
+          DIDIT_WORKFLOW_AGE_ESTIMATION: ${{ secrets.DIDIT_WORKFLOW_AGE_ESTIMATION }}
+          DIDIT_WORKFLOW_KYC: ${{ secrets.DIDIT_WORKFLOW_KYC }}
+        run: bun packages/driver-didit/tests/sandbox.ts
+      - name: Upload the providers' answers
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sandbox-recordings
+          path: recorded/
+          if-no-files-found: ignore
+          retention-days: 7

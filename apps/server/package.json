@@ -18,8 +18,10 @@
   "dependencies": {
     "@herodes/core": "workspace:*",
     "@herodes/dac-client": "workspace:*",
+    "@herodes/driver-didit": "workspace:*",
     "@herodes/driver-eudi": "workspace:*",
     "@herodes/driver-mock": "workspace:*",
+    "@herodes/driver-yoti": "workspace:*",
     "@herodes/formats": "workspace:*",
     "hono": "4.13.23",
     "ioredis": "5.11.1",

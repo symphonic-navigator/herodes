@@ -1,0 +1,23 @@
+{
+  "name": "@herodes/driver-yoti",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Herodes yoti driver: Yoti age verification (over-18 threshold only), hosted flow by redirect, result by signed notification.",
+  "license": "AGPL-3.0-or-later",
+  "exports": {
+    ".": "./src/index.ts",
+    "./provider-mock": "./tests/provider-mock.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "bun test --timeout 30000"
+  },
+  "dependencies": {
+    "@herodes/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "typescript": "5.9.3"
+  }
+}

@@ -289,6 +289,15 @@ driver.cancel?(reference: string): void;
 
 Hosted flow by redirect, result by authenticated webhook, threshold-only result requested where the provider offers it. Exact APIs, method lists and whether a bare threshold answer is possible are build-phase findings (13); a provider that insists on returning evidence goes to Chris first (brief 7).
 
+Built in milestone 10 from spike 1B (`docs/findings/yoti-didit.md`); both give a bare "over 18", so nothing went to Chris under brief 7.
+
+- Hosted flow by redirect; the browser returns to the driver's `/return`, which carries no handle of ours (provider parameters are ignored): the attempt is the one the flow cookie waits on (`ctx.attemptOf`), as for `eudi`.
+- The webhook is authenticated as the provider specifies (Yoti: RSA-PSS signature in the body against Yoti's published key, configured by environment variable; Didit: HMAC-SHA256 `X-Signature-V2` or `X-Signature` with `X-Timestamp` within 300 s) and is **only a trigger**: the driver then reads the result by session id with the API key. Duplicate, late or out-of-order webhooks are harmless; the browser's return reads it too, and returned attempts whose result is still pending are polled. An attempt open after 30 minutes reports `failed`.
+- `yoti`: methods `digital-id` (`verified`), `age-estimation` (`estimated`), `id-document` (`verified`); sessions of type `OVER` with threshold 18 for exactly one method. `COMPLETE` with `age` 18 → `adult`, `FAIL` → `not_adult`, `ERROR`, `CANCELLED`, `EXPIRED` → `failed`; anything else that is not pending fails closed.
+- `didit`: methods `id-document` (`verified`) and `age-estimation` (`estimated`), each bound to a configured workflow that must be the method's ISO/IEC 27566-1 template with threshold 18: `configure()` reads it from Didit and refuses to start otherwise. Behind that, a decision carrying evidence (date of birth, age, name, document number, image) reports `failed`. `Approved` → `adult`, `Declined` → `not_adult`, `Abandoned`, `Expired` → `failed`, `In Review` waits. Ended sessions are deleted at Didit (`privacy_erasure`, configurable).
+- All methods `paid`, not `euCertified`, not `zkp`, not `doubleBlind` (Yoti's `double_blind` option is not used in v1).
+- Verified at v0.1.0 against provider mocks written from the public documentation only; the manual workflow `sandbox-commercial.yml` checks them against the real sandboxes and records the answers once keys exist.
+
 ## 7. Hosted pages
 
 ### 7.1 Rules (S6)
