@@ -43,6 +43,30 @@ describe('mock driver', () => {
     expect([zkp?.euCertified, zkp?.zkp, zkp?.doubleBlind]).toEqual([true, true, true]);
   });
 
+  test('handoverOrigin serves the hand-over under another origin; anything but an origin is refused', async () => {
+    const d = new MockDriver();
+    const ctx = {
+      tenant: 'acme',
+      clock: { now: () => 0 },
+      report: async () => {},
+      publicUrl: (p: string) => `http://127.0.0.1:8080/t/acme/drivers/mock${p}`,
+    };
+    await d.configure({ handoverOrigin: 'http://localhost:8080' }, ctx as never);
+    const h = await d.start(
+      { tenant: 'acme', returnUrl: 'x', requires: { zkp: false, doubleBlind: false } } as never,
+      'pass',
+    );
+    expect(
+      h.kind === 'redirect' &&
+        h.url.startsWith('http://localhost:8080/t/acme/drivers/mock/complete?ref='),
+    ).toBe(true);
+    for (const bad of ['http://localhost:8080/path', 'not a url', 42]) {
+      await expect(
+        new MockDriver().configure({ handoverOrigin: bad }, ctx as never),
+      ).rejects.toThrow();
+    }
+  });
+
   test('mock:broken throws when the session starts', async () => {
     const { driver, flow } = await setup();
     await expect(driver.start(flow, 'broken')).rejects.toThrow();

@@ -31,6 +31,21 @@ async function respond(core: Core, view: FlowView, startedAt: number): Promise<R
   return new Response(renderPage(view), { status: pageStatus(view.page), headers });
 }
 
+/**
+ * Every flow POST comes from the service's own pages. SameSite=Lax keeps other
+ * sites out, but not sibling hosts of the same site (an app on the same
+ * domain): they could end a person's flow or confirm their own address in it.
+ * Browsers send Sec-Fetch-Site, or at least Origin, on a form POST; a request
+ * with neither is not a browser's cross-site POST.
+ */
+function sameOrigin(c: Context, publicUrl: string): boolean {
+  const site = c.req.header('sec-fetch-site');
+  if (site !== undefined) return site === 'same-origin';
+  const origin = c.req.header('origin');
+  if (origin !== undefined) return origin === new URL(publicUrl).origin;
+  return true;
+}
+
 export function registerFlowRoutes(app: Hono, core: Core): void {
   const withTenant =
     (fn: (tenant: Tenant, c: Context, cookie: string | null) => Promise<FlowView>) =>
@@ -38,6 +53,7 @@ export function registerFlowRoutes(app: Hono, core: Core): void {
       const startedAt = performance.now();
       const tenant = core.tenant(c.req.param('tenant') ?? '');
       if (!tenant) return notFound();
+      if (c.req.method === 'POST' && !sameOrigin(c, core.config.publicUrl)) return notFound();
       const view = await fn(tenant, c, readFlowCookie(c.req.header('cookie')));
       return respond(core, view, startedAt);
     };

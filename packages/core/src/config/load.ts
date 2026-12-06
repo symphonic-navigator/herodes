@@ -54,6 +54,13 @@ function smtpUrl(value: string | undefined): string {
   if ((url.protocol !== 'smtp:' && url.protocol !== 'smtps:') || url.hostname === '') {
     throw new ConfigError('a tenant SMTP URL must be smtp:// or smtps:// with a host');
   }
+  // The mail library reads URL parameters as options (a logger among them): only
+  // `requireTLS=false`, for a local mail catcher, is allowed.
+  for (const [key, v] of url.searchParams) {
+    if (key !== 'requireTLS' || v !== 'false') {
+      throw new ConfigError('a tenant SMTP URL may carry no parameter but requireTLS=false');
+    }
+  }
   return value.trim();
 }
 

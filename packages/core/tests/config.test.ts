@@ -172,6 +172,10 @@ describe('loadConfig', () => {
     refuses(() => {}, { ...ENV, HERODES_ACME_SMTP_URL: undefined });
     refuses(() => {}, { ...ENV, HERODES_ACME_SMTP_URL: 'https://mail.acme.example' });
     refuses(() => {}, { ...ENV, HERODES_ACME_SMTP_URL: 'not a url' });
+    refuses(() => {}, { ...ENV, HERODES_ACME_SMTP_URL: 'smtp://mail.acme.example?logger=true' });
+    expect(() =>
+      load(example(), { ...ENV, HERODES_ACME_SMTP_URL: 'smtp://mailpit:1025?requireTLS=false' }),
+    ).not.toThrow();
     expect(load(example()).tenants.acme?.smtpUrl).toBe(ENV.HERODES_ACME_SMTP_URL);
   });
 

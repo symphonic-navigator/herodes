@@ -8,7 +8,16 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { Blocking } from './blocking.js';
 import { COPY } from './copy.js';
 import { CodePage, EmailPage } from './email.js';
-import { Busy, Failed, InvalidLink, NoMethod, NotConfirmed, Timeout, Waiting } from './ends.js';
+import {
+  Busy,
+  Failed,
+  Handover,
+  InvalidLink,
+  NoMethod,
+  NotConfirmed,
+  Timeout,
+  Waiting,
+} from './ends.js';
 import { Layout } from './layout.js';
 import { Methods } from './methods.js';
 import { action } from './parts.js';
@@ -30,6 +39,7 @@ export function csp(returnOrigin: string | null = null): string {
 export const CSP = csp();
 
 const TITLES: Record<PageName, string> = {
+  handover: COPY.handover.title,
   blocking: COPY.blocking.malicious.title,
   email: COPY.email.title,
   code: COPY.code.title,
@@ -47,6 +57,15 @@ function Body({ view }: { view: PageView }) {
   const { ctx } = view;
   const product = ctx.product ?? COPY.someProduct;
   switch (view.page) {
+    case 'handover':
+      return (
+        <Handover
+          ctx={ctx}
+          product={product}
+          url={view.handoverUrl ?? ''}
+          {...(view.method ? { method: view.method } : {})}
+        />
+      );
     case 'blocking':
       return <Blocking ctx={ctx} product={product} />;
     case 'email':
@@ -104,8 +123,17 @@ export function renderPage(view: PageView): string {
     view.page === 'waiting'
       ? { statusUrl: action(view.ctx.tenant, 'status'), pageUrl: `/t/${view.ctx.tenant}/f` }
       : undefined;
+  const refresh = waiting
+    ? { seconds: 5, url: waiting.pageUrl }
+    : view.page === 'handover' && view.handoverUrl
+      ? { seconds: 0, url: view.handoverUrl }
+      : undefined;
   return `<!doctype html>\n${renderToStaticMarkup(
-    <Layout title={TITLES[view.page]} {...(waiting ? { waiting } : {})}>
+    <Layout
+      title={TITLES[view.page]}
+      {...(waiting ? { waiting } : {})}
+      {...(refresh ? { refresh } : {})}
+    >
       <Body view={view} />
     </Layout>,
   )}\n`;

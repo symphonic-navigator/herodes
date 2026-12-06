@@ -149,6 +149,57 @@ describe('email confirmation', () => {
     expect(h.outbox.filter((m) => m.to === 'many@example.org').length).toBe(sent);
   });
 
+  test('parallel sends share the limit of three codes', async () => {
+    const run = await toEmailPage(h);
+    const before = h.outbox.length;
+    await Promise.all(
+      Array.from({ length: 12 }, () =>
+        run.b.post('/t/acme/f/email', { email: 'burst@example.org' }),
+      ),
+    );
+    expect(h.outbox.length - before).toBe(3);
+    // The code the flow keeps is one that was mailed, and it works.
+    const mailed = h.outbox.slice(before).map((m) => /\b(\d{6})\b/.exec(m.text)?.[1]);
+    const page = await run.b.get('/t/acme/f');
+    expect(await page.text()).toContain('Check your inbox');
+    let confirmed = false;
+    for (const code of new Set(mailed)) {
+      const html = await (await enter(run.b, code as string)).text();
+      if (html.includes('How would you like to confirm your age?')) confirmed = true;
+      if (confirmed) break;
+    }
+    expect(confirmed).toBe(true);
+  });
+
+  test('all codes used up, then another address: says so instead of "use the last one"', async () => {
+    const run = await toEmailPage(h);
+    await sendTo(run.b, 'used-up@example.org');
+    await run.b.post('/t/acme/f/email');
+    await run.b.post('/t/acme/f/email');
+    await run.b.post('/t/acme/f/address');
+    expect(await sendTo(run.b, 'other@example.org')).toContain(
+      'We have sent you enough codes for this check.',
+    );
+  });
+
+  test('a flow POST from another origin is refused (Sec-Fetch-Site, Origin)', async () => {
+    const run = await toEmailPage(h);
+    const post = (headers: Record<string, string>) =>
+      h.fetch('https://age.example.org/t/acme/f/back', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          cookie: run.b.cookie(),
+          ...headers,
+        },
+      });
+    expect((await post({ 'sec-fetch-site': 'same-site' })).status).toBe(404);
+    expect((await post({ 'sec-fetch-site': 'cross-site' })).status).toBe(404);
+    expect((await post({ origin: 'https://shop.example.org' })).status).toBe(404);
+    // The flow lives on; from its own origin, back works.
+    expect((await post({ 'sec-fetch-site': 'same-origin' })).status).toBe(303);
+  });
+
   test('"Use another address" goes back to the address', async () => {
     const run = await toEmailPage(h);
     const page = await sendTo(run.b, 'typo@example.orf');

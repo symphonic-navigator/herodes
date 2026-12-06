@@ -78,8 +78,8 @@ export interface FlowState {
   email?: string;
   ecode?: string;
   eexp?: number;
-  /** Codes this flow has sent. */
-  esends?: number;
+  /** Names the current code's attempt counter in Redis. */
+  eid?: string;
   step: Step;
   method?: string;
   ref?: string;
@@ -93,6 +93,7 @@ export interface FlowState {
 }
 
 export type PageName =
+  | 'handover'
   | 'blocking'
   | 'email'
   | 'code'
@@ -112,7 +113,8 @@ export type EmailNotice =
   | 'too_many_codes'
   | 'wrong_code'
   | 'expired_code'
-  | 'exhausted';
+  | 'exhausted'
+  | 'codes_used_up';
 
 export interface MethodChoice {
   id: string;
@@ -150,6 +152,8 @@ export type FlowView =
       /** The address comes from the app (`confirm_email`) and cannot be changed. */
       fixedEmail?: boolean;
       notice?: EmailNotice;
+      /** The proof source's URL, on the hand-over page. */
+      handoverUrl?: string;
       /** Set a fresh flow cookie with this value. */
       setCookie?: string;
       clearCookie?: boolean;
@@ -427,8 +431,14 @@ export class FlowEngine {
     });
   }
 
-  private attemptsKey(tenant: Tenant, secret: Uint8Array): string {
-    return `${tenant.prefix}ea:${flowHandle(secret)}`;
+  /** Wrong guesses at one code: counted in Redis, so parallel guesses share the budget. */
+  private attemptsKey(tenant: Tenant, secret: Uint8Array, eid: string): string {
+    return `${tenant.prefix}ea:${flowHandle(secret)}:${eid}`;
+  }
+
+  /** Codes a flow has sent: counted in Redis, so parallel sends share the limit. */
+  private sendsKey(tenant: Tenant, secret: Uint8Array): string {
+    return `${tenant.prefix}es:${flowHandle(secret)}`;
   }
 
   /**
@@ -454,15 +464,22 @@ export class FlowEngine {
           ? this.codePage(tenant, l, 'invalid_address')
           : this.emailPage(tenant, l, 'invalid_address');
       }
-      if ((flow.esends ?? 0) >= EMAIL_SENDS_PER_FLOW) {
+      const sendsKey = this.sendsKey(tenant, l.secret);
+      // Counted before sending: a failed send still used one of the flow's codes.
+      const sends = await this.deps.redis.incr(sendsKey);
+      if (sends === 1) {
+        await this.deps.redis.pexpire(
+          sendsKey,
+          (FLOW_LIFETIME_SECONDS + FLOW_GRACE_SECONDS) * 1000,
+        );
+      }
+      if (sends > EMAIL_SENDS_PER_FLOW) {
+        const notice: EmailNotice = flow.ecode ? 'too_many_codes' : 'codes_used_up';
         return flow.step === 'code'
-          ? this.codePage(tenant, l, 'too_many_codes')
-          : this.emailPage(tenant, l, 'too_many_codes');
+          ? this.codePage(tenant, l, notice)
+          : this.emailPage(tenant, l, notice);
       }
       const code = newEmailCode();
-      // Counted before sending: a failed send still used one of the flow's codes.
-      flow.esends = (flow.esends ?? 0) + 1;
-      await this.save(tenant, l);
       const mail = codeMail(l.app.config.product, tenant.config.operator, code);
       try {
         await this.deps.mailer(tenant).send(addressOf(subject), mail.subject, mail.text);
@@ -471,14 +488,18 @@ export class FlowEngine {
           ? this.codePage(tenant, l, 'send_failed')
           : this.emailPage(tenant, l, 'send_failed');
       }
-      // The new code replaces the old one, and starts with a fresh attempt count.
-      await this.deps.redis.del(this.attemptsKey(tenant, l.secret));
-      flow.email = subject;
-      flow.ecode = code;
-      flow.eexp = this.now() + EMAIL_CODE_SECONDS;
-      flow.step = 'code';
-      await this.save(tenant, l);
-      return this.codePage(tenant, l);
+      // The send took a while: write onto the flow as it is now, not as it was loaded.
+      const now = await this.load(tenant, cookie);
+      if (!now) return this.invalid(tenant);
+      if (now.flow.step !== 'email' && now.flow.step !== 'code') return this.render(tenant, now);
+      // The new code replaces the old one, with its own attempt counter.
+      now.flow.email = subject;
+      now.flow.ecode = code;
+      now.flow.eexp = this.now() + EMAIL_CODE_SECONDS;
+      now.flow.eid = toBase64Url(crypto.getRandomValues(new Uint8Array(12)));
+      now.flow.step = 'code';
+      await this.save(tenant, now);
+      return this.codePage(tenant, now);
     });
   }
 
@@ -507,12 +528,12 @@ export class FlowEngine {
       if (this.timedOut(l.flow)) return this.page(tenant, l, 'timeout');
       const { flow } = l;
       if (flow.step !== 'code') return this.render(tenant, l);
-      if (!flow.ecode || !flow.email || flow.eexp === undefined) {
+      if (!flow.ecode || !flow.email || flow.eexp === undefined || !flow.eid) {
         return this.codePage(tenant, l, 'exhausted');
       }
       if (flow.eexp <= this.now()) return this.codePage(tenant, l, 'expired_code');
       // Counted atomically before comparing, so parallel guesses share one budget.
-      const key = this.attemptsKey(tenant, l.secret);
+      const key = this.attemptsKey(tenant, l.secret, flow.eid);
       const attempts = await this.deps.redis.incr(key);
       if (attempts === 1) await this.deps.redis.pexpire(key, EMAIL_CODE_SECONDS * 1000);
       if (attempts > EMAIL_CODE_ATTEMPTS) {
@@ -545,7 +566,8 @@ export class FlowEngine {
    */
   async status(tenant: Tenant, cookie: string | null): Promise<{ done: boolean }> {
     const l = await this.load(tenant, cookie);
-    if (!l || l.flow.step !== 'handover' || this.timedOut(l.flow)) return { done: true };
+    if (!l) return { done: true };
+    if (l.flow.step !== 'handover' || this.timedOut(l.flow)) return { done: true };
     const deposited = await this.deps.redis.exists(this.outcomeKey(tenant, l.secret));
     return { done: deposited === 1 };
   }
@@ -654,7 +676,13 @@ export class FlowEngine {
     l.flow.ref = reference;
     l.flow.step = 'handover';
     await this.save(tenant, l);
-    return { kind: 'redirect', location: url };
+    // A form's redirect must stay inside CSP form-action (spec 7.1): a hand-over to
+    // another origin goes through a page that moves on by itself, not a 303.
+    if (originOf(url) === originOf(tenant.publicUrl)) return { kind: 'redirect', location: url };
+    return this.page(tenant, l, 'handover', {
+      method: choice(tenant, method),
+      handoverUrl: url,
+    });
   }
 
   /** From the failure page back to the method choice. */

@@ -473,6 +473,8 @@ Mock methods: `mock:pass`, `mock:fail` (not adult), `mock:error` (failed), `mock
 
 ### Task 10.1 / 10.2: One driver each
 
+> Note from milestone 6: a redirect hand-over to another origin is shown as the self-advancing "Taking you to {provider}…" page (CSP `form-action`, spec 7.1); drivers need nothing for it. The mock's `handoverOrigin` option is how the e2e tests exercise that path.
+
 **Files:** `packages/driver-{yoti,didit}/src/index.ts`, `tests/fixtures/*.json` (from spike 1B), `tests/driver.test.ts`.
 
 **Interfaces:** Each implements `Driver`; methods per spike finding (`yoti:digital-id`, `yoti:age-estimation`, `didit:id-document` as starting names), all `paid: true`, `euCertified: false`, `zkp: false`, assurance per method.

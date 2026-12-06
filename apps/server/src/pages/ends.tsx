@@ -6,7 +6,7 @@
 
 import type { MethodChoice, PageContext } from '@herodes/core';
 import { COPY } from './copy.js';
-import { Back, Contact, Heading, P, PostButton } from './parts.js';
+import { Back, buttonClass, Contact, Heading, P, PostButton } from './parts.js';
 
 export function Waiting(props: { ctx: PageContext; product: string; method?: MethodChoice }) {
   const { ctx, product, method } = props;
@@ -17,6 +17,26 @@ export function Waiting(props: { ctx: PageContext; product: string; method?: Met
         <div className="h-full w-1/3 animate-pulse rounded bg-stone-500" />
       </div>
       <P>{COPY.waiting.body(product)}</P>
+      <Back tenant={ctx.tenant} product={product} />
+    </>
+  );
+}
+
+/** A hand-over to another origin (spec 7.1): the page moves on by itself. */
+export function Handover(props: {
+  ctx: PageContext;
+  product: string;
+  method?: MethodChoice;
+  url: string;
+}) {
+  const { ctx, product, method, url } = props;
+  const provider = method?.label ?? product;
+  return (
+    <>
+      <Heading>{COPY.handover.heading(provider)}</Heading>
+      <a className={`${buttonClass('primary')} text-center`} href={url} rel="noreferrer">
+        {COPY.handover.link(provider)}
+      </a>
       <Back tenant={ctx.tenant} product={product} />
     </>
   );

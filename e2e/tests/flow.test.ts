@@ -97,13 +97,22 @@ beforeAll(async () => {
       // biome-ignore lint/suspicious/noExplicitAny: test configuration
       const acme = (config as any).tenants.acme;
       acme.paidBlockDays = 7;
+      // The mock's hand-over leaves the service's origin, as a real provider's does.
+      // biome-ignore lint/suspicious/noExplicitAny: test configuration
+      acme.drivers.mock.handoverOrigin = String((config as any).publicUrl).replace(
+        '127.0.0.1',
+        'localhost',
+      );
       acme.apps.shop.profiles['with-broken'] = { methods: ['mock:pass', 'mock:broken'] };
       acme.apps.shop.profiles['paid-only'] = { methods: ['mock:paid'] };
     },
   });
   // Only loopback resolves: the app's return URI and the operator's links fail at once.
   browser = await chromium.launch({
-    args: ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
+    args: [
+      '--no-proxy-server',
+      '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost',
+    ],
   });
 });
 
@@ -143,8 +152,9 @@ describe('exits (spec 3.2, M1)', () => {
       // The code appears only in the final return.
       if (u.includes(code)) expect(u).toBe(returnUrl);
     }
-    // No Referer ever leaves the hosted pages (Referrer-Policy: no-referrer).
-    expect(trail.referers.filter((r) => r.startsWith(h.origin))).toEqual([]);
+    // No Referer ever leaves the hosted pages (Referrer-Policy: no-referrer), as the
+    // server saw it. Playwright's view of a failed request's headers can be provisional.
+    expect(h.referers.filter((r) => r.startsWith(h.origin))).toEqual([]);
     await context.close();
   });
 
@@ -155,7 +165,9 @@ describe('exits (spec 3.2, M1)', () => {
     await click(run.page, 'Confirm my age');
     await click(run.page, /Test: under 18/);
     expect(await heading(run.page)).toBe("We couldn't confirm that you are 18 or older.");
-    await expect(run.page.getByText('If you think this is wrong, contact Acme Ltd:')).toBeTruthy();
+    expect(await run.page.getByText('If you think this is wrong, contact Acme Ltd:').count()).toBe(
+      1,
+    );
     await run.page.waitForTimeout(500);
     expect(trail.urls.some((u) => u.startsWith(RETURN_URI))).toBe(false);
     await click(run.page, 'Back to Acme Shop');
@@ -241,7 +253,7 @@ describe('exits (spec 3.2, M1)', () => {
 
 describe('methods page', () => {
   test('a single method is still a choice; fallback methods under their heading', async () => {
-    const { context, trail } = await newContext();
+    const { context } = await newContext();
     const single = await begin(context, { subject: 'email:eu-browser@example.org', profile: 'eu' });
     await click(single.page, 'Confirm my age');
     expect(await heading(single.page)).toBe('How would you like to confirm your age?');

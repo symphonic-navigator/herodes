@@ -111,6 +111,19 @@ describe('page rules (spec 7.1)', () => {
   });
 });
 
+describe('hand-over to another origin (spec 7.1)', () => {
+  test('a page that moves on by itself: meta refresh and a plain link, no form', () => {
+    const url = 'https://provider.example/session/abc';
+    const html = view('handover', {}, { handoverUrl: url } as Partial<PageView>);
+    expect(html).toContain(`<meta http-equiv="refresh" content="0;url=${url}"/>`);
+    expect(html).toContain(`href="${url}"`);
+    expect(html).toContain('Taking you to Test: pass…');
+    expect(html).toContain('Continue to Test: pass');
+    expect(html).toContain('Back to Acme Shop');
+    expect(html).not.toContain(`action="${url}"`);
+  });
+});
+
 describe('copy (docs/copy.md)', () => {
   test('blocking page, malicious compliance: regulation, operator and product substituted', () => {
     const html = view('blocking');

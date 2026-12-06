@@ -51,7 +51,7 @@ describe('outcome deposit', () => {
     expect(waiting.status).toBe(200);
     const html = await waiting.text();
     expect(html).toContain('Waiting for Test: slow…');
-    expect(html).toContain('<meta http-equiv="refresh" content="5"/>');
+    expect(html).toContain('<meta http-equiv="refresh" content="5;url=/t/acme/f"/>');
     expect(await records()).toBe(before);
     await Bun.sleep(400);
     const code = codeFrom(await run.b.get('/t/acme/f/return'));

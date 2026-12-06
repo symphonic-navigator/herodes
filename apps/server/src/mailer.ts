@@ -13,7 +13,18 @@ export function smtpMailers(): (tenant: Tenant) => Mailer {
   return (tenant) => {
     let t = transports.get(tenant.id);
     if (!t) {
-      t = createTransport({ url: tenant.config.smtpUrl, logger: false, debug: false });
+      t = createTransport({
+        url: tenant.config.smtpUrl,
+        logger: false,
+        debug: false,
+        // Codes never travel in clear: smtp:// must upgrade with STARTTLS. Only a
+        // local mail catcher may opt out with `?requireTLS=false` in the URL.
+        requireTLS: true,
+        // A hanging server must not hold the person's request for minutes.
+        connectionTimeout: 10_000,
+        greetingTimeout: 10_000,
+        socketTimeout: 20_000,
+      });
       transports.set(tenant.id, t);
     }
     const transport = t;

@@ -57,6 +57,7 @@ Shown above the field on the email or code page:
 - That code isn't right. Please check it and try again.
 - This code has expired. Send a new one.
 - Too many wrong tries. Send a new code.
+- We have sent you enough codes for this check. Go back and try again later. *(all codes used, none pending)*
 
 ### Code mail
 Plain text, from the tenant's SMTP sender; no links, no tracking (spec 5.2).
@@ -93,6 +94,10 @@ Wallet on this device? [Open wallet]
 **Open your wallet app**
 [Open wallet]
 Wallet on another device? [Show QR code]
+
+### Hand-over to another site
+**Taking you to {provider}…**
+[Continue to {provider}] *(moves on by itself; the link is for browsers that don't)*
 
 ### Waiting
 **Waiting for {provider}…**

@@ -279,7 +279,8 @@ Hosted flow by redirect, result by authenticated webhook, threshold-only result 
 
 ### 7.1 Rules (S6)
 
-- `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`. On pages of a running flow, `form-action` also names the origin of the flow's return URI (`form-action 'self' https://shop.example.com`): browsers check the redirects of a form submission against `form-action`, and every exit after a button ("Back to {product}", a code that finds a confirmation) is a 303 to the return URI. Found by the browser tests of milestone 6.
+- `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`. On pages of a running flow, `form-action` also names the origin of the flow's return URI (`form-action 'self' https://shop.example.com`): browsers check the redirects of a form submission against `form-action`, and every exit after a button ("Back to {product}", a code that finds a confirmation) is a 303 to the return URI. Found by the browser tests of milestone 6. For the same reason, a hand-over to a proof source on another origin is not a 303 after the method button: the service answers with a short page ("Taking you to {provider}…") that moves on by `<meta http-equiv="refresh" content="0;url=…">` and a plain link, so `form-action` never needs the providers' origins.
+- Flow POSTs are refused (the plain 404) when the browser says they come from another origin (`Sec-Fetch-Site` other than `same-origin`, or a foreign `Origin`): `SameSite=Lax` keeps other sites out, but not an app on a sibling host of the same site.
 - `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` on flow pages, `Strict-Transport-Security` behind TLS.
 - No third-party scripts, fonts, images or analytics. QR codes rendered on the server as SVG.
 - English only in v1; copy from `docs/copy.md`. No product name "Herodes" in pages, titles or mails.
@@ -437,9 +438,9 @@ Made in milestone 5, small and reversible:
 
 Made in milestone 6, small and reversible:
 
-- `form-action` on flow pages includes the return URI's origin (7.1); without it, Chromium blocks every exit that follows a button.
+- `form-action` on flow pages includes the return URI's origin (7.1); without it, Chromium blocks every exit that follows a button. Hand-overs to another origin go through a self-advancing page; flow POSTs from another origin are refused (7.1).
 - `smtp` is required per tenant (fail closed): every flow without a vouched `subject` needs it. The SMTP URL, credentials included, comes from the environment variable `smtp.urlEnv` names (`smtp://` or `smtps://`). `compose.yaml` adds a Mailpit for local development.
-- One flow sends at most 3 codes; the per-address limit across flows (5.1) comes with the rate limits in milestone 7. The attempt counter of a code lives in Redis, so parallel guesses share the 5 attempts.
+- One flow sends at most 3 codes; the per-address limit across flows (5.1) comes with the rate limits in milestone 7. Both the send count of a flow and the attempt count of each code live in Redis (`INCR`), so parallel requests share the limits. The SMTP transport requires TLS (`smtps://`, or STARTTLS on `smtp://`) and times out after seconds; the URL may carry no parameter except `requireTLS=false`, for a local mail catcher only.
 - An address the person types or an app names in `confirm_email` must be one plain `local@domain.tld` address (no lists, display names or control characters); a pushed request with any other `confirm_email` is `invalid_request`. The code page offers "Use another address" unless the address came from the app.
 - The pages are React rendered on the server with `renderToStaticMarkup` (no hydration) and Tailwind compiled at build time; the stylesheet and the waiting page's script are served from `/assets/` under content-hashed names. The waiting page polls `GET /t/<tenant>/f/status` (`{"done":true|false}`) every 2 s and refreshes itself every 5 s without JavaScript.
 - A stale `start` link shows "This link has expired" without clearing the flow cookie, so it does not end a flow running in another tab.

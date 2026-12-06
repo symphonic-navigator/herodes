@@ -156,6 +156,8 @@ export interface Harness {
   redisPrefix: string;
   derivations: () => number;
   output: () => string;
+  /** Referer headers the listening server received (with `listen`). */
+  referers: string[];
   /** Signed answers the token endpoint gave out, oldest first. */
   answers: string[];
   /** Mails sent so far, oldest first. */
@@ -189,8 +191,17 @@ export async function startHarness(opts: HarnessOptions = {}): Promise<Harness> 
   const config = await baseConfig();
   const env = await baseEnv();
   let handler: (req: Request) => Response | Promise<Response> = () => new Response(null);
+  const referers: string[] = [];
   const server = opts.listen
-    ? Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: (req) => handler(req) })
+    ? Bun.serve({
+        port: 0,
+        hostname: '127.0.0.1',
+        fetch: (req) => {
+          const ref = req.headers.get('referer');
+          if (ref) referers.push(ref);
+          return handler(req);
+        },
+      })
     : null;
   const origin = server ? `http://127.0.0.1:${server.port}` : ORIGIN;
   config.publicUrl = origin;
@@ -264,6 +275,7 @@ export async function startHarness(opts: HarnessOptions = {}): Promise<Harness> 
     output: () => capture.text(),
     outbox,
     answers,
+    referers,
     failMail: (fail) => {
       mailFails = fail;
     },

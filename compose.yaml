@@ -23,7 +23,7 @@ services:
       HERODES_ENABLE_MOCK_DRIVER: "true"
       HERODES_DEMO_SECRET: ${HERODES_DEMO_SECRET:?set HERODES_DEMO_SECRET in .env}
       HERODES_DEMO_SIGNING_KEYS: ${HERODES_DEMO_SIGNING_KEYS:?set HERODES_DEMO_SIGNING_KEYS in .env}
-      HERODES_DEMO_SMTP_URL: ${HERODES_DEMO_SMTP_URL:-smtp://mailpit:1025}
+      HERODES_DEMO_SMTP_URL: ${HERODES_DEMO_SMTP_URL:-smtp://mailpit:1025?requireTLS=false}
     volumes:
       - ${HERODES_CONFIG_FILE:-./config/herodes.example.yaml}:/config/herodes.yaml:ro
     read_only: true

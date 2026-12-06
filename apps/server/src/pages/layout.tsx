@@ -13,15 +13,19 @@ export function Layout(props: {
   children: ReactNode;
   /** The waiting page: reload every few seconds, and let the script poll sooner. */
   waiting?: { statusUrl: string; pageUrl: string };
+  /** Move on to this URL after this many seconds, without JavaScript. */
+  refresh?: { seconds: number; url: string };
 }) {
-  const { title, children, waiting } = props;
+  const { title, children, waiting, refresh } = props;
   return (
     <html lang="en">
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="robots" content="noindex" />
-        {waiting ? <meta httpEquiv="refresh" content="5" /> : null}
+        {refresh ? (
+          <meta httpEquiv="refresh" content={`${refresh.seconds};url=${refresh.url}`} />
+        ) : null}
         <title>{title}</title>
         <link rel="stylesheet" href={ASSETS.stylesheet.path} />
         {waiting ? <script src={ASSETS.script.path} defer /> : null}

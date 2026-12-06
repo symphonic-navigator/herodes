@@ -61,6 +61,7 @@ export const COPY = {
     wrong_code: "That code isn't right. Please check it and try again.",
     expired_code: 'This code has expired. Send a new one.',
     exhausted: 'Too many wrong tries. Send a new code.',
+    codes_used_up: 'We have sent you enough codes for this check. Go back and try again later.',
   } satisfies Record<EmailNotice, string>,
   methods: {
     title: 'Confirm your age',
@@ -68,6 +69,11 @@ export const COPY = {
     intro: 'Pick one. Each shows us only whether you are 18 or older.',
     otherHeading: 'Other ways to confirm your age',
     otherIntro: 'No EU age verification app or wallet?',
+  },
+  handover: {
+    title: 'Continue',
+    heading: (provider: string) => `Taking you to ${provider}…`,
+    link: (provider: string) => `Continue to ${provider}`,
   },
   waiting: {
     title: 'Waiting',
