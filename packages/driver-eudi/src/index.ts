@@ -9,18 +9,18 @@
 //
 // - cross-device: no redirect; the QR code holds its link, and the driver
 //   polls the sidecar until the result is there;
-// - same-device: the wallet comes back to `/return` with a `response_code`,
-//   and only that code reads the result (S4). The "Open wallet" link goes
-//   through `/open`, which binds the attempt to the starting browser with a
-//   cookie; `/return` reads the result only in that browser, so a link
-//   passed to someone else's phone completes nothing.
+// - same-device: "Open wallet" opens the wallet app; the wallet comes back
+//   to `/return` with a `response_code`, and only that code reads the result
+//   (S4). `/return` carries no handle of ours: the core names the attempt
+//   from the flow cookie (`ctx.attemptOf`), so the result is read only in the
+//   browser that started the flow, and a link passed to someone else's phone
+//   completes nothing there.
 //
 // Only `adult`, `not_adult` or `failed` leaves this driver, through
 // `ctx.report`. Transaction ids, nonces and response codes stay in its memory
 // and are never logged. v0.1.0 has no zero-knowledge route (spec 14): both
 // methods declare `zkp: false`, and a flow that requires ZKP is refused.
 
-import { timingSafeEqual } from 'node:crypto';
 import type {
   Driver,
   DriverContext,
@@ -75,11 +75,8 @@ export const EUDI_METHODS: readonly MethodDescriptor[] = [
   },
 ];
 
-/** The binding cookie of a same-device attempt. */
-export const BIND_COOKIE = '__Host-w';
 /** An attempt lives as long as a flow may (spec 3.3), then reports `failed`. */
 export const SESSION_SECONDS = 30 * 60;
-const REF = /^[A-Za-z0-9_-]{22}$/;
 const POLL_CONCURRENCY = 8;
 
 export interface EudiConfig {
@@ -97,8 +94,10 @@ interface Session {
   until: number;
   cross: string;
   same: string;
-  sameLink: string;
-  bind: string;
+  /** A same-device response code whose result could not be read yet (sidecar down). */
+  code?: string;
+  /** A report is on its way; no second one starts. */
+  reporting?: boolean;
 }
 
 function invalid(): never {
@@ -148,35 +147,17 @@ function parseConfig(
   return { verifierUrl: url.href.replace(/\/+$/, ''), linkScheme: schemes, pollMs: poll };
 }
 
-function readCookie(header: string | null, name: string): string | null {
-  if (!header) return null;
-  for (const part of header.split(';')) {
-    const eq = part.indexOf('=');
-    if (eq >= 0 && part.slice(0, eq).trim() === name) return part.slice(eq + 1).trim() || null;
-  }
-  return null;
-}
-
-function sameToken(a: string, b: string): boolean {
-  const x = Buffer.from(a);
-  const y = Buffer.from(b);
-  return x.length === y.length && timingSafeEqual(x, y);
-}
-
 function random(bytes: number): string {
   return Buffer.from(crypto.getRandomValues(new Uint8Array(bytes))).toString('base64url');
 }
 
 const NOT_FOUND = () => new Response('Not Found\n', { status: 404 });
 
-function seeOther(location: string, cookie?: string): Response {
-  const headers = new Headers({
-    location,
-    'cache-control': 'no-store',
-    'referrer-policy': 'no-referrer',
+function seeOther(location: string): Response {
+  return new Response(null, {
+    status: 303,
+    headers: { location, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' },
   });
-  if (cookie) headers.append('set-cookie', cookie);
-  return new Response(null, { status: 303, headers });
 }
 
 export class EudiDriver implements Driver {
@@ -188,6 +169,8 @@ export class EudiDriver implements Driver {
   #pollMs = 2000;
   #timer: ReturnType<typeof setTimeout> | null = null;
   #polling = false;
+  /** Where browsers go back to; the same for every flow of the tenant. */
+  #returnUrl: string | null = null;
   readonly #sessions = new Map<string, Session>();
 
   /** `fetch` is for tests; the server passes none. */
@@ -202,7 +185,6 @@ export class EudiDriver implements Driver {
   }
 
   routes(r: DriverRouter): void {
-    r.get('/open', (req) => this.#open(req));
     r.get('/return', (req) => this.#return(req));
   }
 
@@ -228,7 +210,7 @@ export class EudiDriver implements Driver {
         method,
         nonce: newNonce(),
         scheme,
-        redirectTemplate: ctx.publicUrl(`/return?ref=${reference}&response_code={RESPONSE_CODE}`),
+        redirectTemplate: ctx.publicUrl('/return?response_code={RESPONSE_CODE}'),
       }),
     ]);
     const now = ctx.clock.now();
@@ -238,50 +220,57 @@ export class EudiDriver implements Driver {
       until: now + SESSION_SECONDS * 1000,
       cross: cross.transactionId,
       same: same.transactionId,
-      sameLink: same.link,
-      bind: random(32),
     });
+    this.#returnUrl = flow.returnUrl;
     this.#schedule();
     return {
       kind: 'wallet',
-      sameDevice: ctx.publicUrl(`/open?ref=${reference}`),
+      sameDevice: same.link,
       crossDevice: cross.link,
       reference,
     };
   }
 
-  /** "Open wallet": binds the attempt to this browser, then hands over to the wallet app. */
-  async #open(req: Request): Promise<Response> {
-    const ref = new URL(req.url).searchParams.get('ref') ?? '';
-    const s = REF.test(ref) ? this.#sessions.get(ref) : undefined;
-    if (!s) return NOT_FOUND();
-    const cookie = `${BIND_COOKIE}=${s.bind}; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_SECONDS}`;
-    return seeOther(s.sameLink, cookie);
-  }
-
-  /** The wallet's way back (same-device): reads the result with its response code, in the starting browser only. */
+  /**
+   * The wallet's way back (same-device). The attempt is the one the flow
+   * cookie's flow waits on (S4): in any other browser nothing happens.
+   */
   async #return(req: Request): Promise<Response> {
-    const params = new URL(req.url).searchParams;
-    const ref = params.get('ref') ?? '';
-    const code = params.get('response_code');
-    const s = REF.test(ref) ? this.#sessions.get(ref) : undefined;
-    if (!s) return NOT_FOUND();
-    const bound = readCookie(req.headers.get('cookie'), BIND_COOKIE);
-    if (code && bound && sameToken(bound, s.bind)) {
+    const ctx = this.#context();
+    const code = new URL(req.url).searchParams.get('response_code');
+    const ref = await ctx.attemptOf(req);
+    const s = ref ? this.#sessions.get(ref) : undefined;
+    if (ref && s && code) {
       let result: PresentationResult = 'pending';
       try {
         result = await fetchResult(this.#verifier, s.method, s.same, code);
       } catch (e) {
         if (!(e instanceof VerifierUnavailable)) throw e;
       }
-      if (result !== 'pending') await this.#report(ref, result);
+      if (result !== 'pending') await this.#report(ref, result).catch(() => {});
+      // Asked again by the poll loop, e.g. when the sidecar was down just now.
+      else if (this.#sessions.has(ref)) s.code = code;
     }
-    return seeOther(s.returnUrl);
+    const back = s?.returnUrl ?? this.#returnUrl;
+    return back ? seeOther(back) : NOT_FOUND();
   }
 
+  /** Reports once; the attempt ends only when the core has taken the outcome. */
   async #report(ref: string, outcome: Outcome): Promise<void> {
-    if (!this.#sessions.delete(ref)) return;
-    await this.#context().report(ref, outcome);
+    const s = this.#sessions.get(ref);
+    if (!s || s.reporting) return;
+    s.reporting = true;
+    try {
+      await this.#context().report(ref, outcome);
+      this.#sessions.delete(ref);
+    } finally {
+      s.reporting = false;
+    }
+  }
+
+  /** The core dropped the attempt (back, another method, a new try): stop polling it. */
+  cancel(reference: string): void {
+    this.#sessions.delete(reference);
   }
 
   #schedule(): void {
@@ -308,7 +297,7 @@ export class EudiDriver implements Driver {
       const now = this.#context().clock.now();
       const open: Array<[string, Session]> = [];
       for (const [ref, s] of this.#sessions) {
-        if (s.until <= now) await this.#report(ref, 'failed');
+        if (s.until <= now) await this.#report(ref, 'failed').catch(() => {});
         else open.push([ref, s]);
       }
       for (let i = 0; i < open.length; i += POLL_CONCURRENCY) {
@@ -317,10 +306,13 @@ export class EudiDriver implements Driver {
             let result: PresentationResult;
             try {
               result = await fetchResult(this.#verifier, s.method, s.cross);
+              if (result === 'pending' && s.code) {
+                result = await fetchResult(this.#verifier, s.method, s.same, s.code);
+              }
             } catch {
               return; // unreachable now; asked again next round
             }
-            if (result !== 'pending') await this.#report(ref, result);
+            if (result !== 'pending') await this.#report(ref, result).catch(() => {});
           }),
         );
       }

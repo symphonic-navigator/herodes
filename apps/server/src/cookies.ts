@@ -3,7 +3,9 @@
 // The flow cookie (spec 3.3): `__Host-f`, a session cookie holding the flow
 // secret. `__Host-` pins it to this host and path `/`, Secure.
 
-export const FLOW_COOKIE = '__Host-f';
+import { FLOW_COOKIE } from '@herodes/core';
+
+export { FLOW_COOKIE };
 /** The deletion page's own cookie (spec 5.7), so a deletion never touches a running flow. */
 export const DELETE_COOKIE = '__Host-d';
 

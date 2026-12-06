@@ -4,7 +4,7 @@
 
 import { describe, expect, test } from 'bun:test';
 import type { DriverContext, Outcome, RouteHandler } from '@herodes/core';
-import { BIND_COOKIE, EUDI_METHODS, EudiDriver, SESSION_SECONDS } from '../src/index.js';
+import { EUDI_METHODS, EudiDriver, SESSION_SECONDS } from '../src/index.js';
 import { VerifierMock } from './verifier-mock.js';
 
 const BASE = 'https://age.example.org/t/acme/drivers/eudi';
@@ -21,6 +21,8 @@ async function setup(
     tenant: 'acme',
     clock: { now: () => now },
     publicUrl: (p) => `${BASE}${p}`,
+    // The test's stand-in for the flow cookie: the core names the attempt the browser waits on.
+    attemptOf: async (req) => req.headers.get('x-test-attempt'),
     report: async (ref, outcome) => {
       reports.push([ref, outcome]);
     },
@@ -35,7 +37,6 @@ async function setup(
     driver,
     reports,
     flow,
-    open: routes.get('/open')!,
     back: routes.get('/return')!,
     advance: (ms: number) => {
       now += ms;
@@ -93,12 +94,12 @@ describe('eudi driver: start', () => {
     expect(s.mock.transactions).toHaveLength(2);
     const [cross, same] = s.mock.transactions;
     expect(cross!.template).toBeUndefined();
-    expect(same!.template).toBe(`${BASE}/return?ref=${h.reference}&response_code={RESPONSE_CODE}`);
+    expect(same!.template).toBe(`${BASE}/return?response_code={RESPONSE_CODE}`);
     expect(cross!.nonce).not.toBe(same!.nonce);
     expect(h.crossDevice.startsWith('av://?client_id=')).toBe(true);
     expect(s.mock.find(h.crossDevice)).toBe(cross);
-    // The same-device link goes through /open, never straight to the wallet.
-    expect(h.sameDevice).toBe(`${BASE}/open?ref=${h.reference}`);
+    expect(s.mock.find(h.sameDevice)).toBe(same);
+    expect(h.sameDevice.startsWith('av://?client_id=')).toBe(true);
     expect(h.reference).toMatch(/^[A-Za-z0-9_-]{22}$/);
   });
 
@@ -181,51 +182,84 @@ describe('eudi driver: cross-device polling', () => {
 });
 
 describe('eudi driver: same-device', () => {
-  async function opened(s: Awaited<ReturnType<typeof setup>>) {
-    const h = await started(s);
-    const res = await s.open(new Request(h.sameDevice));
-    expect(res.status).toBe(303);
-    const cookie = res.headers.get('set-cookie')!;
-    expect(cookie.startsWith(`${BIND_COOKIE}=`)).toBe(true);
-    expect(cookie).toContain('HttpOnly');
-    expect(cookie).toContain('Secure');
-    const link = res.headers.get('location')!;
-    expect(link.startsWith('openid4vp://?client_id=')).toBe(true);
-    const same = s.mock.find(link)!;
-    expect(same.template).toBeDefined();
-    return { h, cookie: cookie.split(';')[0]!, link };
-  }
-
-  test('the wallet comes back to the starting browser: the result is read with its response code', async () => {
+  test('the wallet returns to the browser of the flow: the result is read with its response code', async () => {
     const s = await setup();
-    const { h, cookie, link } = await opened(s);
-    const { redirectUri } = s.mock.present(link, { ageOver18: true });
-    const res = await s.back(new Request(redirectUri!, { headers: { cookie } }));
+    const h = await started(s);
+    const { redirectUri } = s.mock.present(h.sameDevice, { ageOver18: true });
+    expect(new URL(redirectUri!).searchParams.get('ref')).toBeNull();
+    const res = await s.back(
+      new Request(redirectUri!, { headers: { 'x-test-attempt': h.reference } }),
+    );
     expect(res.status).toBe(303);
     expect(res.headers.get('location')).toBe(RETURN);
     expect(s.reports).toEqual([[h.reference, 'adult']]);
   });
 
-  test('another browser (no binding cookie) or a wrong response code changes nothing (S4)', async () => {
+  test('another browser (no flow waiting on this attempt) or a wrong response code changes nothing (S4)', async () => {
     const s = await setup();
-    const { cookie, link } = await opened(s);
-    const { redirectUri } = s.mock.present(link, { ageOver18: true });
+    const h = await started(s);
+    const other = await started(s);
+    const { redirectUri } = s.mock.present(h.sameDevice, { ageOver18: true });
     const elsewhere = await s.back(new Request(redirectUri!));
     expect(elsewhere.status).toBe(303);
+    // A browser whose flow waits on another attempt cannot read this one.
+    await s.back(new Request(redirectUri!, { headers: { 'x-test-attempt': other.reference } }));
     const forged = new URL(redirectUri!);
     forged.searchParams.set('response_code', 'guess');
-    await s.back(new Request(forged.href, { headers: { cookie } }));
-    await s.back(new Request(redirectUri!, { headers: { cookie: `${BIND_COOKIE}=wrong` } }));
+    await s.back(new Request(forged.href, { headers: { 'x-test-attempt': h.reference } }));
     expect(s.reports).toEqual([]);
     // The cross-device transaction is a different one: polling does not read this result.
     await s.driver.pollOnce();
     expect(s.reports).toEqual([]);
   });
 
-  test('unknown references are a plain 404', async () => {
+  test('a sidecar that is down at the return: the code is kept and the poll loop reads it later', async () => {
     const s = await setup();
-    expect((await s.open(new Request(`${BASE}/open?ref=AAAAAAAAAAAAAAAAAAAAAA`))).status).toBe(404);
-    expect((await s.back(new Request(`${BASE}/return?ref=nope&response_code=x`))).status).toBe(404);
+    const h = await started(s);
+    const { redirectUri } = s.mock.present(h.sameDevice, { ageOver18: true });
+    s.mock.down = true;
+    await s.back(new Request(redirectUri!, { headers: { 'x-test-attempt': h.reference } }));
+    expect(s.reports).toEqual([]);
+    s.mock.down = false;
+    await s.driver.pollOnce();
+    expect(s.reports).toEqual([[h.reference, 'adult']]);
+  });
+
+  test('a return without any flow and before any attempt is a plain 404', async () => {
+    const s = await setup();
+    expect((await s.back(new Request(`${BASE}/return?response_code=x`))).status).toBe(404);
+  });
+});
+
+describe('eudi driver: attempts end', () => {
+  test('cancel stops polling an abandoned attempt', async () => {
+    const s = await setup();
+    const h = await started(s);
+    s.driver.cancel(h.reference);
+    expect(s.driver.openAttempts).toBe(0);
+    s.mock.present(h.crossDevice, { ageOver18: true });
+    await s.driver.pollOnce();
+    expect(s.reports).toEqual([]);
+  });
+
+  test('a report the core could not take is tried again on the next round', async () => {
+    const s = await setup();
+    const h = await started(s);
+    s.mock.present(h.crossDevice, { ageOver18: true });
+    let fail = true;
+    const original = s.reports.push.bind(s.reports);
+    s.reports.push = (...items) => {
+      if (fail) {
+        fail = false;
+        throw new Error('redis down');
+      }
+      return original(...items);
+    };
+    await s.driver.pollOnce();
+    expect(s.driver.openAttempts).toBe(1);
+    await s.driver.pollOnce();
+    expect(s.reports).toEqual([[h.reference, 'adult']]);
+    expect(s.driver.openAttempts).toBe(0);
   });
 });
 

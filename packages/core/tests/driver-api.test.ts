@@ -13,6 +13,7 @@ describe('driver API', () => {
       tenant: 'acme',
       clock: { now: () => 0 },
       publicUrl: (p) => p,
+      attemptOf: async () => null,
       report: async (_ref, outcome) => {
         calls.push(outcome);
       },

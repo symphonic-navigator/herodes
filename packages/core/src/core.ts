@@ -10,6 +10,7 @@ import { signAnswer } from './answers.js';
 import { type Clock, seconds, systemClock } from './clock.js';
 import { redeemCode } from './codes.js';
 import type { HerodesConfig } from './config/types.js';
+import { FLOW_COOKIE, readCookie } from './cookie.js';
 import { CostCap } from './costcap.js';
 import { DeletionEngine } from './deletion.js';
 import { type DriverRegistry, isOutcome, type Outcome } from './driver-api.js';
@@ -97,8 +98,15 @@ export class Core {
     for (const id of Object.keys(deps.config.tenants)) {
       core.tenants.set(
         id,
-        await createTenant(id, deps.config, deps.drivers, deps.db, core.clock, (t, d, r, o) =>
-          core.report(t, d, r, o),
+        await createTenant(
+          id,
+          deps.config,
+          deps.drivers,
+          deps.db,
+          core.clock,
+          (t, d, r, o) => core.report(t, d, r, o),
+          (t, d, req) =>
+            core.flows.attemptOf(t, d, readCookie(req.headers.get('cookie'), FLOW_COOKIE)),
         ),
       );
     }

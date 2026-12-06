@@ -106,13 +106,10 @@ describe('wallet page (spec 6.4)', () => {
     expect(await qr.isVisible()).toBe(false);
     await page.getByText('Show QR code').click();
     expect(await qr.isVisible()).toBe(true);
-    // A real phone would open the wallet app here; the test follows "Open wallet" by hand.
-    const href = (await page
+    // A real phone would open the wallet app here; the test wallet answers instead.
+    const walletLink = (await page
       .getByRole('link', { name: 'Open wallet' })
       .getAttribute('href')) as string;
-    const opened = await ctx.request.get(href, { maxRedirects: 0 });
-    expect(opened.status()).toBe(303);
-    const walletLink = opened.headers().location as string;
     expect(walletLink.startsWith('openid4vp://')).toBe(true);
     const { redirectUri } = mock.present(walletLink, { ageOver18: true });
     await page.goto(redirectUri as string).catch(() => {});

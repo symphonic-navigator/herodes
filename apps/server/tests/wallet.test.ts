@@ -115,13 +115,14 @@ describe('eudi through the server', () => {
     expect(html).toContain('data-qr');
     expect(html).toContain('aria-label="QR code for your wallet app"');
     expect(html).toContain('Wallet on this device?');
-    expect(html).toContain('/t/acme/drivers/eudi/open?ref=');
+    expect(html).toContain('href="openid4vp://?client_id=');
     expect(html.indexOf('data-qr')).toBeLessThan(html.indexOf('Open wallet'));
     expect(html).toContain('data-status="/t/acme/f/status"');
     expect(html).toContain('Back to Acme Shop');
-    // The wallet link and the sidecar's handles are only in the QR code's modules.
-    expect(html).not.toContain('openid4vp');
-    expect(html).not.toContain('request.jwt');
+    // Only the same-device transaction's link is readable; the QR code's is in its modules only.
+    const cross = mock.transactions.at(-2)!;
+    expect(html).not.toContain(encodeURIComponent(cross.requestUri));
+    expect(html).not.toContain(cross.id);
   });
 
   test('phone: "Open wallet" first, the QR code behind "Show QR code"', async () => {
@@ -153,16 +154,14 @@ describe('eudi through the server', () => {
     expect(html).toContain('We couldn&#x27;t confirm that you are 18 or older.');
   });
 
-  test('same-device: "Open wallet" binds the browser; the wallet returns there and the flow ends confirmed', async () => {
+  test('same-device: "Open wallet" opens the wallet; it returns to this browser and the flow ends confirmed', async () => {
     const { b, html, same, run } = await toWallet('eudi:av-app', IPHONE);
-    const open = html.match(/href="([^"]*\/drivers\/eudi\/open\?ref=[^"]*)"/)?.[1] as string;
-    const opened = await b.get(open.replaceAll('&amp;', '&'));
-    expect(opened.status).toBe(303);
-    const walletLink = opened.headers.get('location') as string;
-    expect(walletLink.startsWith('openid4vp://')).toBe(true);
+    const walletLink = (html.match(/href="(openid4vp:[^"]*)"/)?.[1] ?? '').replaceAll('&amp;', '&');
     expect(mock.find(walletLink)).toBe(same);
-    expect(b.cookies.has('__Host-w')).toBe(true);
     const { redirectUri } = mock.present(walletLink, { ageOver18: true });
+    expect(redirectUri).toBe(
+      `${ORIGIN}/t/acme/drivers/eudi/return?response_code=${same.responseCode}`,
+    );
     const back = await b.get(redirectUri as string);
     expect(back.status).toBe(303);
     expect(back.headers.get('location')).toBe(`${h.issuer}/f/return`);
@@ -174,17 +173,31 @@ describe('eudi through the server', () => {
 
   test('same-device: the wallet return in another browser completes nothing (S4)', async () => {
     const { b, html } = await toWallet('eudi:av-app', IPHONE);
-    const href = html.match(/href="([^"]*\/drivers\/eudi\/open\?ref=[^"]*)"/)?.[1] ?? '';
-    const open = href.replaceAll('&amp;', '&');
-    const walletLink = (await b.get(open)).headers.get('location') as string;
+    const walletLink = (html.match(/href="(openid4vp:[^"]*)"/)?.[1] ?? '').replaceAll('&amp;', '&');
     const { redirectUri } = mock.present(walletLink, { ageOver18: true });
-    const other = jar(IPHONE);
-    await other.get(redirectUri as string);
+    // Someone else's browser, even one in its own flow waiting on the eudi driver.
+    const other = await toWallet('eudi:av-app', IPHONE);
+    await jar(IPHONE).get(redirectUri as string);
+    await other.b.get(redirectUri as string);
     await Bun.sleep(300);
-    const s = (await (await b.get('/t/acme/f/status')).json()) as { done: boolean };
-    expect(s.done).toBe(false);
-    const still = await (await b.get('/t/acme/f')).text();
-    expect(still.includes('Open your wallet app')).toBe(true);
+    for (const x of [b, other.b]) {
+      const s = (await (await x.get('/t/acme/f/status')).json()) as { done: boolean };
+      expect(s.done).toBe(false);
+    }
+    // The starting browser still completes it.
+    await b.get(redirectUri as string);
+    await untilDone(b);
+  });
+
+  test('back from the wallet page cancels the attempt at the driver', async () => {
+    const { b, cross } = await toWallet('eudi:wallet');
+    const polled = () => mock.requests.filter((r) => r.includes(cross.id)).length;
+    const res = await b.post('/t/acme/f/back');
+    expect(res.status).toBe(303);
+    await Bun.sleep(150);
+    const after = polled();
+    await Bun.sleep(400);
+    expect(polled()).toBe(after);
   });
 
   test('a sidecar that is down shows the failure page with another try', async () => {
