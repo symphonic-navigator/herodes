@@ -100,6 +100,7 @@ export function sealRecord(
   checkKey(contentKey);
   if (nonce.length !== RECORD_NONCE_LENGTH) throw new RecordError('invalid nonce');
   const json = utf8(canonicalRecordJson(content));
+  // Defence in depth: the patterns above cap content at 119 bytes.
   if (json.length > RECORD_PLAINTEXT_LENGTH) throw new RecordError('record content too long');
   const plaintext = new Uint8Array(RECORD_PLAINTEXT_LENGTH);
   plaintext.set(json);

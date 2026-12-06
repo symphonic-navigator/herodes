@@ -42,6 +42,20 @@
       "x": "2026-12-06T00:00:00.000Z"
     },
     {
+      "name": "paid block earlier than block",
+      "content": {
+        "k": "b",
+        "u": 1796731200,
+        "pu": 1796558400
+      },
+      "opts": {
+        "reverifyDays": null,
+        "inactivityDays": 730,
+        "lastUse": 1796558400
+      },
+      "x": "2026-12-09T00:00:00.000Z"
+    },
+    {
       "name": "paid block later than block",
       "content": {
         "k": "b",

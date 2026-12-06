@@ -59,28 +59,29 @@ describe('separation', () => {
 
 describe('cross-check', () => {
   test('node:crypto argon2 equals hash-wasm (an independent implementation)', async () => {
-    const c = V.cases[0];
-    const input = fromHex(c.input_hex);
-    const salt = fromHex(c.argon2_salt_hex);
-    const wasm = await argon2id({
-      password: input,
-      salt,
-      parallelism: ARGON2_V1.p,
-      iterations: ARGON2_V1.t,
-      memorySize: ARGON2_V1.m,
-      hashLength: ARGON2_V1.len,
-      outputType: 'binary',
-    });
     const { argon2Sync } = await import('node:crypto');
-    const native = argon2Sync('argon2id', {
-      message: input,
-      nonce: salt,
-      parallelism: ARGON2_V1.p,
-      passes: ARGON2_V1.t,
-      memory: ARGON2_V1.m,
-      tagLength: ARGON2_V1.len,
-    });
-    expect(toHex(wasm)).toBe(toHex(new Uint8Array(native)));
+    for (const c of V.cases) {
+      const input = fromHex(c.input_hex);
+      const salt = fromHex(c.argon2_salt_hex);
+      const wasm = await argon2id({
+        password: input,
+        salt,
+        parallelism: ARGON2_V1.p,
+        iterations: ARGON2_V1.t,
+        memorySize: ARGON2_V1.m,
+        hashLength: ARGON2_V1.len,
+        outputType: 'binary',
+      });
+      const native = argon2Sync('argon2id', {
+        message: input,
+        nonce: salt,
+        parallelism: ARGON2_V1.p,
+        passes: ARGON2_V1.t,
+        memory: ARGON2_V1.m,
+        tagLength: ARGON2_V1.len,
+      });
+      expect(toHex(wasm)).toBe(toHex(new Uint8Array(native)));
+    }
   });
 });
 

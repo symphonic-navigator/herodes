@@ -2,6 +2,7 @@
 
 import { describe, expect, test } from 'bun:test';
 import {
+  FLOW_V1_LENGTH,
   FlowError,
   flowHandle,
   fromHex,
@@ -23,10 +24,15 @@ describe('vectors', () => {
 
   for (const c of V.cases) {
     test(`seal: ${c.name}`, () => {
-      expect(toHex(sealFlow(c.state, secret, fromHex(c.nonce_hex)))).toBe(c.blob_hex);
+      const blob = sealFlow(c.state, secret, c.tenant, fromHex(c.nonce_hex));
+      expect(blob.length).toBe(FLOW_V1_LENGTH);
+      expect(toHex(blob)).toBe(c.blob_hex);
     });
     test(`open: ${c.name}`, () => {
-      expect(openFlow(fromHex(c.blob_hex), secret)).toEqual(c.state);
+      expect(openFlow(fromHex(c.blob_hex), secret, c.tenant)).toEqual(c.state);
+    });
+    test(`refuses under another tenant: ${c.name}`, () => {
+      expect(() => openFlow(fromHex(c.blob_hex), secret, 'beta')).toThrow(FlowError);
     });
   }
 
@@ -47,37 +53,42 @@ describe('flow', () => {
   });
 
   test('a wrong secret fails to open', () => {
-    const blob = sealFlow(state, secret);
-    expect(() => openFlow(blob, new Uint8Array(32))).toThrow(FlowError);
+    const blob = sealFlow(state, secret, 'acme');
+    expect(() => openFlow(blob, new Uint8Array(32), 'acme')).toThrow(FlowError);
   });
 
   test('tampering fails to open', () => {
-    const blob = sealFlow(state, secret);
+    const blob = sealFlow(state, secret, 'acme');
     blob[30] = (blob[30] ?? 0) ^ 1;
-    expect(() => openFlow(blob, secret)).toThrow(FlowError);
-    expect(() => openFlow(new Uint8Array(10), secret)).toThrow(FlowError);
+    expect(() => openFlow(blob, secret, 'acme')).toThrow(FlowError);
+    expect(() => openFlow(new Uint8Array(10), secret, 'acme')).toThrow(FlowError);
   });
 
-  test('the sealed length does not give away the address length', () => {
-    const a = sealFlow({ ...state, subject: 'email:a@example.org' }, secret);
-    const b = sealFlow({ ...state, subject: `email:${'a'.repeat(60)}@example.org` }, secret);
-    expect(a.length).toBe(b.length);
-    expect((a.length - 41) % 256).toBe(0);
+  test('every sealed flow has the same length, whatever the address', () => {
+    const a = sealFlow({ ...state, subject: 'email:a@example.org' }, secret, 'acme');
+    const b = sealFlow({ ...state, subject: `email:${'a'.repeat(308)}@x.org` }, secret, 'acme');
+    expect(a.length).toBe(FLOW_V1_LENGTH);
+    expect(b.length).toBe(FLOW_V1_LENGTH);
+  });
+
+  test('state beyond the fixed size throws', () => {
+    expect(() => sealFlow({ x: 'a'.repeat(4096) }, secret, 'acme')).toThrow(FlowError);
+    expect(() => sealFlow(state, secret, 'Acme')).toThrow(FlowError);
   });
 
   test('the address is not visible in the sealed blob', () => {
-    const blob = sealFlow(state, secret);
+    const blob = sealFlow(state, secret, 'acme');
     expect(Buffer.from(blob).includes(Buffer.from('anna'))).toBe(false);
   });
 
   test('random nonce by default', () => {
-    expect(toHex(sealFlow(state, secret))).not.toBe(toHex(sealFlow(state, secret)));
+    expect(toHex(sealFlow(state, secret, 'acme'))).not.toBe(toHex(sealFlow(state, secret, 'acme')));
   });
 
   test('bad secrets and non-JSON state throw', () => {
     expect(() => flowHandle(new Uint8Array(16))).toThrow(FlowError);
-    expect(() => sealFlow(state, new Uint8Array(31))).toThrow(FlowError);
-    expect(() => sealFlow(undefined, secret)).toThrow(FlowError);
+    expect(() => sealFlow(state, new Uint8Array(31), 'acme')).toThrow(FlowError);
+    expect(() => sealFlow(undefined, secret, 'acme')).toThrow(FlowError);
   });
 
   test('reference handles separate drivers and refuse bad input', () => {

@@ -288,7 +288,7 @@ From here, every server test runs through `apps/server/tests/harness.ts`: starts
 
 **Interfaces:** Produces `loadConfig(yamlText: string, env: Record<string, string | undefined>, drivers: DriverRegistry): HerodesConfig` (throws `ConfigError` with a static, value-free message), types `HerodesConfig`, `TenantConfig`, `AppConfig`, `ProfileConfig { methods: string[]; fallback?: string[]; euCertifiedOnly?: boolean; zkpOnly?: boolean }` exactly as spec 8.1.
 
-- [ ] **Step 1: Failing tests** — the spec 8.1 example loads; missing `regulation`, `complaintContact`, `operator` or `product` → error; secret env variable unset or not 32 bytes → error; paid method without `costCap` → error; `euCertifiedOnly` with a non-certified or `estimated` method in `methods` → error, the same method in `fallback` → ok; `zkpOnly` with a non-`zkp` method → error; unknown driver → error; `returnUris` not absolute https → error; tenant id `ACME` → error; the error message contains no config value.
+- [ ] **Step 1: Failing tests** — the spec 8.1 example loads; missing `regulation`, `complaintContact`, `operator` or `product` → error; secret env variable unset or not 32 bytes → error; paid method without `costCap` → error; `euCertifiedOnly` with a non-certified or `estimated` method in `methods` → error, the same method in `fallback` → ok; `zkpOnly` with a non-`zkp` method → error; unknown driver → error; `returnUris` not absolute https or over 512 characters → error; tenant id `ACME` → error; method ids and profile names outside the `@herodes/formats` patterns (`METHOD_PATTERN`, `PROFILE_PATTERN`, spec 4.3) → error; the error message contains no config value.
 - [ ] **Step 2–4:** FAIL, implement with `yaml` + ajv, PASS.
 - [ ] **Step 5:** Commit.
 

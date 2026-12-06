@@ -12,12 +12,13 @@
 import { argon2Sync, createHmac, hkdfSync } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
 
 // An optional argument lets the test suite regenerate into a scratch directory.
 const OUT =
   process.argv[2] ??
-  join(dirname(new URL(import.meta.url).pathname), '..', 'packages', 'formats', 'vectors', 'v1');
+  join(dirname(fileURLToPath(import.meta.url)), '..', 'packages', 'formats', 'vectors', 'v1');
 
 const ARGON2_V1 = { m: 65536, t: 2, p: 1, len: 32 };
 const DAY = 86_400;
@@ -292,6 +293,12 @@ write('expiry.json', {
       x: dayAfter(MIDNIGHT - 1),
     },
     {
+      name: 'paid block earlier than block',
+      content: { k: 'b', u: NOON + 2 * DAY, pu: NOON },
+      opts: { reverifyDays: null, inactivityDays: 730, lastUse: NOON },
+      x: dayAfter(NOON + 2 * DAY),
+    },
+    {
       name: 'paid block later than block',
       content: { k: 'b', u: NOON, pu: NOON + 30 * DAY },
       opts: { reverifyDays: null, inactivityDays: 730, lastUse: NOON },
@@ -323,11 +330,10 @@ write('expiry.json', {
 const FLOW_SECRET = seq(32, 0xa0);
 const REF_KEY = seq(32, 0xc0);
 const flowKey = hkdf(FLOW_SECRET, Buffer.alloc(0), 'herodes/v1/flow');
-const sealFlow = (state: unknown, nonce: Uint8Array) => {
-  const json = utf8(JSON.stringify(state));
-  const plaintext = Buffer.alloc(Math.ceil(json.length / 256) * 256);
-  json.copy(plaintext);
-  const ct = xchacha20poly1305(flowKey, nonce, utf8('herodes/v1/flow')).encrypt(plaintext);
+const sealFlow = (state: unknown, tenant: string, nonce: Uint8Array) => {
+  const plaintext = Buffer.alloc(4096);
+  utf8(JSON.stringify(state)).copy(plaintext);
+  const ct = xchacha20poly1305(flowKey, nonce, nul('herodes/v1/flow', tenant)).encrypt(plaintext);
   return hex(Buffer.concat([Buffer.from([1]), nonce, ct]));
 };
 const shortState = {
@@ -352,19 +358,22 @@ write('flow.json', {
   flow_secret_hex: hex(FLOW_SECRET),
   flow_handle: b64u(hmac(FLOW_SECRET, utf8('herodes/v1/flow-handle'))),
   flow_key_hex: hex(flowKey),
-  pad_block: 256,
+  plaintext_length: 4096,
+  length: 4137,
   cases: [
     {
-      name: 'short state, one block',
+      name: 'short state',
+      tenant: 'acme',
       state: shortState,
       nonce_hex: hex(seq(24, 0x10)),
-      blob_hex: sealFlow(shortState, seq(24, 0x10)),
+      blob_hex: sealFlow(shortState, 'acme', seq(24, 0x10)),
     },
     {
-      name: 'long state, two blocks',
+      name: 'long state',
+      tenant: 'acme',
       state: longState,
       nonce_hex: hex(seq(24, 0x30)),
-      blob_hex: sealFlow(longState, seq(24, 0x30)),
+      blob_hex: sealFlow(longState, 'acme', seq(24, 0x30)),
     },
   ],
   reference: {

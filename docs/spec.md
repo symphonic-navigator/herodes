@@ -95,7 +95,7 @@ Tested by the conformance suite with `driver-mock` producing each end.
 - The flow cookie `__Host-f` holds a random 256-bit **flow secret** (`Secure`, `HttpOnly`, `SameSite=Lax`, path `/`, no `Max-Age`: a session cookie).
 - Redis holds the flow under `HMAC(flow secret)` as ciphertext encrypted with a key derived from the flow secret (HKDF, XChaCha20-Poly1305). So Redis alone, or a memory dump of Redis, does not reveal which address is in which flow. Lifetime 30 minutes from start, 15 minutes idle.
 - Driver references (provider session ids) map to the flow through a separate Redis entry `HMAC(driver, reference) → flow handle`, so a webhook without the cookie can deposit its outcome. The deposited outcome holds only `adult | not_adult | failed`; it joins the flow when the browser polls or returns.
-- Format v1 (`packages/formats/src/flow.ts`): flow handle = base64url `HMAC-SHA-256(flow_secret, "herodes/v1/flow-handle")`; sealed state = `0x01` ‖ nonce (24) ‖ XChaCha20-Poly1305(`HKDF-SHA-256(flow_secret, no salt, "herodes/v1/flow")`, nonce, JSON right-padded with `0x00` to a multiple of 256 bytes, aad `"herodes/v1/flow"`); the padding keeps the stored length from giving away the length of the address. Reference handle = base64url `HMAC-SHA-256(key, "herodes/v1/reference" 0x00 driver 0x00 reference)` with a 32-byte key. Vectors: `packages/formats/vectors/v1/flow.json`.
+- Format v1 (`packages/formats/src/flow.ts`): flow handle = base64url `HMAC-SHA-256(flow_secret, "herodes/v1/flow-handle")`; sealed state = `0x01` ‖ nonce (24) ‖ XChaCha20-Poly1305(`HKDF-SHA-256(flow_secret, no salt, "herodes/v1/flow")`, nonce, JSON right-padded with `0x00` to a fixed 4096 bytes, aad `"herodes/v1/flow" 0x00 tenant`): every stored flow has the same length (4137 bytes), so none gives away the length of the address, and a blob copied under another tenant's prefix does not open. State over 4096 bytes fails the write; every field is capped (the configuration caps return URIs at 512 characters). Reference handle = base64url `HMAC-SHA-256(key, "herodes/v1/reference" 0x00 driver 0x00 reference)` with a 32-byte key. Vectors: `packages/formats/vectors/v1/flow.json`.
 - Flow state holds: tenant, app, request `jti`, `state`, `return_uri`, profile, blocking variant, the identifier once known, step, chosen method, driver reference. Never evidence.
 
 ## 4. Records and cryptography
@@ -136,11 +136,11 @@ MongoDB collection `records_<tenant>`, one document shape for both outcomes:
 - `plaintext` = canonical JSON, right-padded with `0x00` to **128 bytes**; longer content is a bug and fails the write.
   - confirmed: `{"k":"c","th":18,"at":<unix s>,"m":"<driver:method>","a":"verified|estimated|declared","p":"<profile>"}`
   - blocked: `{"k":"b","u":<blocked until>,"pu":<paid blocked until, optional>}`
-  - Limits that keep the longest confirmed record inside 128 bytes (118 bytes): times are unix seconds `0` to `9999999999`; a method is `[a-z0-9-]{1,12}:[a-z0-9-]{1,19}`; a profile name is `[a-z0-9-]{1,24}`. The configuration schema uses the same patterns. Opening a record accepts only the canonical form and zero padding.
+  - Limits that keep the longest confirmed record inside 128 bytes (119 bytes): times are unix seconds `0` to `9999999999`; a method is `[a-z0-9-]{1,12}:[a-z0-9-]{1,19}`; a profile name is `[a-z0-9-]{1,24}`. The configuration schema uses the same patterns. Opening a record accepts only the canonical form and zero padding.
 - `x` (TTL index, M2) is present on **every** record and always a UTC midnight (day buckets):
   - blocked: the day after the later of `u` and `pu`;
   - confirmed with re-verification period `R`: the day after `at + R`;
-  - confirmed without: **last use + inactivity period** (default 730 days), refreshed when a flow or lookup hits the record and the stored `x` is more than 30 days older than the new value.
+  - confirmed without: the day after **last use + inactivity period** (default 730 days), refreshed when a flow or lookup hits the record and the stored `x` is more than 30 days older than the new value.
 - "The day after t" is the UTC midnight that starts the next day, so `t` exactly on midnight gives the following midnight. With both `reverifyDays` and `inactivityDays` null, confirmations expire the day after last use + 3650 days (14).
 - Primitives from `@noble/ciphers` and `@noble/hashes`, as in afuera. Vectors: `packages/formats/vectors/v1/{record,expiry}.json`, written by `scripts/generate-format-vectors.ts` straight from this section without importing the package.
 

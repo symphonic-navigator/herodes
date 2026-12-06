@@ -27,7 +27,7 @@ export interface Argon2Params {
 }
 
 /** Part of format v1: changing these needs a new format version. */
-export const ARGON2_V1: Argon2Params = { m: 65536, t: 2, p: 1, len: 32 } as const;
+export const ARGON2_V1: Argon2Params = { m: 65536, t: 2, p: 1, len: 32 };
 
 export const TENANT_SECRET_LENGTH = 32;
 
