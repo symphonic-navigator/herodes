@@ -279,7 +279,7 @@ Hosted flow by redirect, result by authenticated webhook, threshold-only result 
 
 ### 7.1 Rules (S6)
 
-- `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`.
+- `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`. On pages of a running flow, `form-action` also names the origin of the flow's return URI (`form-action 'self' https://shop.example.com`): browsers check the redirects of a form submission against `form-action`, and every exit after a button ("Back to {product}", a code that finds a confirmation) is a 303 to the return URI. Found by the browser tests of milestone 6.
 - `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` on flow pages, `Strict-Transport-Security` behind TLS.
 - No third-party scripts, fonts, images or analytics. QR codes rendered on the server as SVG.
 - English only in v1; copy from `docs/copy.md`. No product name "Herodes" in pages, titles or mails.
@@ -430,7 +430,17 @@ Added in milestone 5, proposed by spike 1D (`docs/findings/double-blind-kids-act
 Made in milestone 5, small and reversible:
 
 - The configuration also takes `timing` (latency floors, defaults 150 + 50 ms for the token endpoint and 250 + 50 ms for lookup and delete) and `derivation` (`concurrency` 2, `queue` 16); `smtp` is optional until email confirmation exists (milestone 6). A plain-http `publicUrl` is accepted only on `127.0.0.1` or `localhost`, for development.
-- Hosted pages of a running flow are plain server-rendered HTML in milestone 5; milestone 6 replaces them with the React pages. A flow without a vouched `subject` stops at the identifier step with "Back to {product}" until milestone 6 brings email confirmation.
+- Hosted pages of a running flow are plain server-rendered HTML in milestone 5; milestone 6 replaces them with the React pages.
 - The busy answer of the API is `503 {"error":"temporarily_unavailable"}`.
 - The mock driver confirms anyone, so the server registers it only with `HERODES_ENABLE_MOCK_DRIVER=true`; without it, a configuration naming `mock` is refused at start.
 - Flow writes replace the stored flow only while it exists, and finishing deletes it first: a request that loaded the flow before another finished it cannot bring it back, so a flow issues exactly one code. An outcome carries the reference handle of its attempt, and only the attempt the flow waits for is applied.
+
+Made in milestone 6, small and reversible:
+
+- `form-action` on flow pages includes the return URI's origin (7.1); without it, Chromium blocks every exit that follows a button.
+- `smtp` is required per tenant (fail closed): every flow without a vouched `subject` needs it. The SMTP URL, credentials included, comes from the environment variable `smtp.urlEnv` names (`smtp://` or `smtps://`). `compose.yaml` adds a Mailpit for local development.
+- One flow sends at most 3 codes; the per-address limit across flows (5.1) comes with the rate limits in milestone 7. The attempt counter of a code lives in Redis, so parallel guesses share the 5 attempts.
+- An address the person types or an app names in `confirm_email` must be one plain `local@domain.tld` address (no lists, display names or control characters); a pushed request with any other `confirm_email` is `invalid_request`. The code page offers "Use another address" unless the address came from the app.
+- The pages are React rendered on the server with `renderToStaticMarkup` (no hydration) and Tailwind compiled at build time; the stylesheet and the waiting page's script are served from `/assets/` under content-hashed names. The waiting page polls `GET /t/<tenant>/f/status` (`{"done":true|false}`) every 2 s and refreshes itself every 5 s without JavaScript.
+- A stale `start` link shows "This link has expired" without clearing the flow cookie, so it does not end a flow running in another tab.
+- The wallet page (QR, deep link) comes with the `eudi` driver (milestone 9) and the deletion page with milestone 7; v1 shows no "Confirmed" page, because confirmed redirects at once.

@@ -1,0 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* The stylesheet of the hosted pages: Tailwind, compiled at build time from the
+   classes used in src/pages. System fonts only: nothing is loaded from elsewhere. */
+@import "tailwindcss" source(none);
+@source "./";

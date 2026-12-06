@@ -8,11 +8,12 @@
     "herodes": "./src/index.ts"
   },
   "scripts": {
-    "dev": "bun --watch src/index.ts serve",
-    "start": "bun src/index.ts serve",
-    "build": "bun build src/index.ts --target=bun --outfile=dist/herodes.js",
+    "dev": "bun scripts/build-assets.ts && bun --watch src/index.ts serve",
+    "start": "bun scripts/build-assets.ts && bun src/index.ts serve",
+    "build": "bun scripts/build-assets.ts && bun build src/index.ts --target=bun --outfile=dist/herodes.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "bun test --timeout 30000"
+    "test": "bun scripts/build-assets.ts && bun test --timeout 30000",
+    "assets": "bun scripts/build-assets.ts"
   },
   "dependencies": {
     "@herodes/core": "workspace:*",
@@ -22,10 +23,17 @@
     "hono": "4.13.23",
     "ioredis": "5.11.1",
     "jose": "6.3.0",
-    "mongodb": "7.10.0"
+    "mongodb": "7.10.0",
+    "nodemailer": "10.6.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@tailwindcss/cli": "4.3.5",
     "@types/bun": "1.4.5",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "tailwindcss": "4.3.5",
     "typescript": "5.9.3",
     "yaml": "2.9.1"
   }

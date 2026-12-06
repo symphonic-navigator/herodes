@@ -9,6 +9,7 @@
 //   mock:slow    reports adult `slowMs` after the browser came back
 //   mock:paid    reports adult; declared paid, so it needs a cost cap
 //   mock:zkp     reports adult; declared zkp, EU-certified and double-blind
+//   mock:broken  throws when the session starts (a driver error)
 //
 // Hand-over is a redirect to /t/<tenant>/drivers/mock/complete?ref=<reference>,
 // which reports (except for mock:slow) and sends the browser back to the flow.
@@ -73,6 +74,13 @@ export const MOCK_METHODS: readonly MethodDescriptor[] = [
     label: 'Test: zero-knowledge',
     hint: 'confirms; declared EU-certified, ZKP and double-blind',
   },
+  {
+    id: 'broken',
+    assurance: 'verified',
+    ...free,
+    label: 'Test: broken',
+    hint: 'the driver fails before the hand-over',
+  },
 ];
 
 const OUTCOME: Record<string, Outcome> = {
@@ -82,6 +90,7 @@ const OUTCOME: Record<string, Outcome> = {
   slow: 'adult',
   paid: 'adult',
   zkp: 'adult',
+  broken: 'failed',
 };
 
 /** Sessions live this long in memory. */
@@ -127,6 +136,7 @@ export class MockDriver implements Driver {
   async start(flow: FlowHandle, method: string): Promise<Handover> {
     const ctx = this.#context();
     if (!(method in OUTCOME)) throw new TypeError('unknown mock method');
+    if (method === 'broken') throw new TypeError('mock driver failure');
     const reference = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64url');
     const now = ctx.clock.now();
     for (const [ref, s] of this.#sessions) if (s.until <= now) this.#sessions.delete(ref);

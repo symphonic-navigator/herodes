@@ -391,6 +391,8 @@ Mock methods: `mock:pass`, `mock:fail` (not adult), `mock:error` (failed), `mock
 
 ### Task 7.1: Rate limits
 
+> Note from milestone 6: code sending is `FlowEngine.sendCode` (`packages/core/src/flow.ts`); it caps codes per flow (3) but not per address across flows: hook the per-address and per-client-address limits of spec 5.1 in there, before the mail is sent. Pages render from `apps/server/src/pages/` (React, `renderPage`), copy in `pages/copy.ts`; the e2e package is `e2e/` (Bun + Playwright, `startHarness({ listen: true })`).
+
 **Files:** `packages/core/src/ratelimit.ts`; Test `apps/server/tests/ratelimit.test.ts`.
 
 **Interfaces:** Produces `RateLimiter.hit(tenant, key: RateKey, now): Promise<boolean>` with the spec 5.1 table as defaults; client addresses and identifiers as HMAC under a process-memory key rotating daily (afuera's rule); client address from `X-Forwarded-For` only when `HERODES_TRUST_PROXY=true`.
@@ -414,6 +416,8 @@ Mock methods: `mock:pass`, `mock:fail` (not adult), `mock:error` (failed), `mock
 - [ ] Tests: counts per day; documents hold no identifiers or addresses (key whitelist). Steps 2–5, commit.
 
 ### Task 7.4: Hosted deletion
+
+> Note from milestone 6: reuse `emailSubject`, `newEmailCode`, `sameCode`, `codeMail` (`packages/core/src/email.ts`) and the email/code page components (`apps/server/src/pages/email.tsx`); the delete page's copy is already in `docs/copy.md`.
 
 **Files:** `apps/server/src/routes/delete.ts`; Test `apps/server/tests/delete-page.test.ts`.
 

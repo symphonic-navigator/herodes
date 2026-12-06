@@ -45,7 +45,7 @@ describe('vouched flow', () => {
   test('mock:fail blocks for 24 hours; the block ends after them', async () => {
     const first = await vouchedFlow(h, 'email:young@example.org', 'mock:fail');
     expect(first.result).toBe('not_confirmed');
-    expect(first.pages[1]).toContain('We couldn&#39;t confirm that you are 18 or older.');
+    expect(first.pages[1]).toContain('We couldn&#x27;t confirm that you are 18 or older.');
     expect(first.pages[1]).toContain('If you think this is wrong, contact Acme Ltd:');
 
     h.clock.advance(DAY_MS - 1000);
@@ -69,7 +69,7 @@ describe('vouched flow', () => {
     res = await run.b.get(res.headers.get('location') as string);
     res = await run.b.get(res.headers.get('location') as string);
     const html = await res.text();
-    expect(html).toContain('That didn&#39;t work.');
+    expect(html).toContain('That didn&#x27;t work.');
     expect(html).toContain('Nothing was saved.');
     expect(html).toContain('Choose another method');
     expect((await recordDocs(h)).length).toBe(before);
@@ -106,19 +106,6 @@ describe('vouched flow', () => {
     const res = await run.b.post('/t/acme/f/method', { method: 'mock:zkp' });
     expect(res.status).toBe(200);
     expect(await res.text()).toContain('How would you like to confirm your age?');
-  });
-
-  test('a flow without a vouched subject stops at the identifier step until milestone 6', async () => {
-    const run = await startFlow(h, {});
-    const res = await run.b.post('/t/acme/f/continue');
-    expect(res.status).toBe(200);
-    expect(await res.text()).toContain('Back to Acme Shop');
-    expect(h.derivations()).toBeGreaterThan(0);
-    const back = await run.b.post('/t/acme/f/back');
-    const code = codeFrom(back);
-    expect(
-      await h.client.redeem(code as string, { requestJti: run.requestJti, state: run.state }),
-    ).toBe('not_confirmed');
   });
 
   test('an idle flow times out with a page that still sends the person back (DAC 6)', async () => {

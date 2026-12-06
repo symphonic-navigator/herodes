@@ -6,7 +6,14 @@
 // point of the flow. It stays green from here on.
 
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { codeFrom, type Harness, ISSUER, startFlow, startHarness } from './harness.js';
+import {
+  codeFrom,
+  type Harness,
+  ISSUER,
+  lastMailedCode,
+  startFlow,
+  startHarness,
+} from './harness.js';
 
 let h: Harness;
 beforeAll(async () => {
@@ -107,6 +114,31 @@ describe('no leak (S7)', () => {
     expect(await h.client.lookup(SUBJECT)).toBe('confirmed');
     await h.client.delete(SUBJECT);
     await assertClean('at the end');
+  });
+
+  test('email confirmation: no address or code anywhere but the sealed flow and the mail', async () => {
+    const address = 'mail-marker-41d7aa@example.org';
+    markers.add(address);
+    markers.add('mail-marker-41d7aa');
+    const run = await startFlow(h, { state: `${STATE}-mail` });
+    markers.add(run.requestJti);
+    await run.b.post('/t/acme/f/continue');
+    h.failMail(true);
+    await run.b.post('/t/acme/f/email', { email: address });
+    h.failMail(false);
+    await assertClean('after a failed send');
+    await run.b.post('/t/acme/f/email', { email: address });
+    const mailed = lastMailedCode(h, address) as string;
+    markers.add(mailed);
+    await assertClean('with a code sent');
+    await run.b.post('/t/acme/f/code', { code: mailed === '000000' ? '000001' : '000000' });
+    await run.b.post('/t/acme/f/code', { code: mailed });
+    await assertClean('after the code');
+    const res = await run.b.post('/t/acme/f/back');
+    const code = codeFrom(res) as string;
+    markers.add(code);
+    expect(await h.client.redeem(code, run)).toBe('not_confirmed');
+    await assertClean('at the end of the mail flow');
   });
 
   test('refused messages and errors print nothing of the request', async () => {

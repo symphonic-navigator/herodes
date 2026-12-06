@@ -42,10 +42,36 @@ Enter your email address. We'll send you a code.
 We use your address only to remember the result, so you don't have to do this again.
 [Send code]
 
+*(with `confirm_email` from the app: the address is shown read-only and cannot be changed)*
+
 ### Code
 **Check your inbox**
 We sent a six-digit code to {email}. It is valid for 10 minutes.
-[Confirm] · Didn't get it? [Send again]
+[Confirm] · Didn't get it? [Send again] · [Use another address] *(not with `confirm_email`)*
+
+### Email and code notices
+Shown above the field on the email or code page:
+- Please enter a valid email address.
+- We couldn't send the code. Please try again in a moment.
+- We have sent you enough codes for now. Please use the last one.
+- That code isn't right. Please check it and try again.
+- This code has expired. Send a new one.
+- Too many wrong tries. Send a new code.
+
+### Code mail
+Plain text, from the tenant's SMTP sender; no links, no tracking (spec 5.2).
+
+Subject: Your code for {product}
+
+    Your code to confirm your age for {product} is:
+
+        {code}
+
+    It is valid for 10 minutes.
+
+    If you did not ask for this code, you can ignore this mail.
+
+    {operator}
 
 ### Method choice
 **How would you like to confirm your age?**
@@ -74,6 +100,7 @@ You can close this tab once you're done there; we'll take you back to {product}.
 
 ### Confirmed
 **Done.** Taking you back to {product}…
+*(not shown in v1: a confirmed flow sends the browser back at once with a 303, spec 3.2)*
 
 ### Not confirmed
 **We couldn't confirm that you are 18 or older.**

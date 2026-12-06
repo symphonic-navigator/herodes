@@ -19,7 +19,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     # Throwaway CI-only services on localhost, the defaults of the test harness.
-    # Milestone 0 does not use them yet; they are here so later milestones only add tests.
     services:
       mongo:
         image: mongo:8
@@ -45,11 +44,14 @@ jobs:
           bun-version: 1.4.5
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Install Chromium for the end-to-end tests
+        run: pnpm --filter @herodes/e2e exec playwright install --with-deps chromium
       - name: Lint
         run: pnpm lint
       - name: Typecheck
         run: pnpm typecheck
       - name: Build
         run: pnpm build
+      # Unit, integration (no-leak, uniform exits) and browser end-to-end tests.
       - name: Test
         run: pnpm test

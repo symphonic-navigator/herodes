@@ -28,11 +28,24 @@ async function setup(cfg: Record<string, unknown> = {}) {
 }
 
 describe('mock driver', () => {
-  test('declares its six methods; only paid is paid, only zkp is certified, ZKP and double-blind', () => {
-    expect(MOCK_METHODS.map((m) => m.id)).toEqual(['pass', 'fail', 'error', 'slow', 'paid', 'zkp']);
+  test('declares its seven methods; only paid is paid, only zkp is certified, ZKP and double-blind', () => {
+    expect(MOCK_METHODS.map((m) => m.id)).toEqual([
+      'pass',
+      'fail',
+      'error',
+      'slow',
+      'paid',
+      'zkp',
+      'broken',
+    ]);
     expect(MOCK_METHODS.filter((m) => m.paid).map((m) => m.id)).toEqual(['paid']);
     const zkp = MOCK_METHODS.find((m) => m.id === 'zkp');
     expect([zkp?.euCertified, zkp?.zkp, zkp?.doubleBlind]).toEqual([true, true, true]);
+  });
+
+  test('mock:broken throws when the session starts', async () => {
+    const { driver, flow } = await setup();
+    await expect(driver.start(flow, 'broken')).rejects.toThrow();
   });
 
   test('each method reports its outcome once per completion and redirects back', async () => {

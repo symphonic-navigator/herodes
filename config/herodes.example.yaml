@@ -18,6 +18,7 @@ tenants:
     feedbackUrl: null
     secretEnv: HERODES_DEMO_SECRET
     signingKeysEnv: HERODES_DEMO_SIGNING_KEYS
+    smtp: { urlEnv: HERODES_DEMO_SMTP_URL, from: "age-check@operator.example" }
     reverifyDays: null
     inactivityDays: 730
     paidBlockDays: null

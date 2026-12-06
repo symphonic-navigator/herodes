@@ -4,7 +4,7 @@
 
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { CompactSign, importJWK } from 'jose';
-import { CSP } from '../src/pages.js';
+import { csp } from '../src/pages/render.js';
 import {
   browser,
   type Harness,
@@ -177,11 +177,11 @@ describe('start', () => {
     const { start } = await startFlow(h, { subject: 'email:a@example.org' });
     expect(start.status).toBe(200);
     const html = await start.text();
-    expect(html).toContain('Adults only. Not because of what&#39;s here.');
+    expect(html).toContain('Adults only. Not because of what&#x27;s here.');
     expect(html).toContain('There is nothing in Acme Shop that could harm anyone under 18.');
     expect(html).toContain('Back to Acme Shop');
     expect(html.toLowerCase()).not.toContain('herodes');
-    expect(start.headers.get('content-security-policy')).toBe(CSP);
+    expect(start.headers.get('content-security-policy')).toBe(csp('https://shop.example.com'));
     expect(start.headers.get('referrer-policy')).toBe('no-referrer');
     expect(start.headers.get('x-content-type-options')).toBe('nosniff');
     expect(start.headers.get('cache-control')).toBe('no-store');
@@ -197,7 +197,7 @@ describe('start', () => {
       `/t/acme/dac/v1/start?request_uri=${encodeURIComponent(request_uri)}`,
     );
     const html = await page.text();
-    expect(html).toContain('<h1>Adults only.</h1>');
+    expect(html).toContain('>Adults only.</h1>');
     expect(html).toContain('We do not offer a separate version for younger users.');
   });
 
