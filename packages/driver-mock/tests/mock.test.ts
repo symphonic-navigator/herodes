@@ -10,6 +10,7 @@ async function setup(cfg: Record<string, unknown> = {}) {
     tenant: 'acme',
     clock: { now: () => Date.now() },
     publicUrl: (p) => `https://age.example.org/t/acme/drivers/mock${p}`,
+    attemptOf: async () => null,
     report: async (ref, outcome) => {
       reports.push([ref, outcome]);
     },

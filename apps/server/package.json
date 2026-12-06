@@ -18,6 +18,7 @@
   "dependencies": {
     "@herodes/core": "workspace:*",
     "@herodes/dac-client": "workspace:*",
+    "@herodes/driver-eudi": "workspace:*",
     "@herodes/driver-mock": "workspace:*",
     "@herodes/formats": "workspace:*",
     "hono": "4.13.23",
@@ -25,12 +26,14 @@
     "jose": "6.3.0",
     "mongodb": "7.10.0",
     "nodemailer": "10.6.4",
+    "qrcode": "1.5.4",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@tailwindcss/cli": "4.3.5",
     "@types/bun": "1.4.5",
+    "@types/qrcode": "1.5.6",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "tailwindcss": "4.3.5",

@@ -63,6 +63,14 @@ export interface DriverContext {
   report(reference: string, outcome: Outcome): Promise<void>;
   /** Absolute URL of a path under this driver's mount, e.g. `/complete` → `https://…/t/<tenant>/drivers/<id>/complete`. */
   publicUrl(path: string): string;
+  /**
+   * The reference of the attempt this request's browser is waiting on with
+   * this driver: the request carries the cookie of a running flow of this
+   * tenant whose current hand-over is this driver's. Null otherwise. Lets a
+   * driver accept a callback only in the browser that started the attempt
+   * (S4), without any handle in the URL.
+   */
+  attemptOf(req: Request): Promise<string | null>;
   readonly clock: Clock;
 }
 
@@ -73,6 +81,8 @@ export interface Driver {
   configure(cfg: unknown, ctx: DriverContext): Promise<void>;
   routes(r: DriverRouter): void;
   start(flow: FlowHandle, method: string): Promise<Handover>;
+  /** Optional: the attempt was abandoned (back, another method, a new try); stop working on it. */
+  cancel?(reference: string): void;
 }
 
 /** Drivers by id; the server's composition file is the only place that lists them. */

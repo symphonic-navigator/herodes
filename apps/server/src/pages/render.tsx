@@ -23,6 +23,7 @@ import {
 import { Layout } from './layout.js';
 import { Methods } from './methods.js';
 import { action } from './parts.js';
+import { Wallet } from './wallet.js';
 
 export type PageView = Extract<FlowView, { kind: 'page' }>;
 
@@ -42,6 +43,7 @@ export const CSP = csp();
 
 const TITLES: Record<PageName, string> = {
   handover: COPY.handover.title,
+  wallet: COPY.wallet.title,
   blocking: COPY.blocking.malicious.title,
   email: COPY.email.title,
   code: COPY.code.title,
@@ -59,7 +61,7 @@ const TITLES: Record<PageName, string> = {
   deleted: COPY.delete.doneTitle,
 };
 
-function Body({ view }: { view: PageView }) {
+function Body({ view, phone }: { view: PageView; phone: boolean }) {
   const { ctx } = view;
   const product = ctx.product ?? COPY.someProduct;
   switch (view.page) {
@@ -72,6 +74,16 @@ function Body({ view }: { view: PageView }) {
           {...(view.method ? { method: view.method } : {})}
         />
       );
+    case 'wallet':
+      return view.wallet ? (
+        <Wallet
+          ctx={ctx}
+          product={product}
+          wallet={view.wallet}
+          phone={phone}
+          {...(view.method ? { method: view.method } : {})}
+        />
+      ) : null;
     case 'blocking':
       return <Blocking ctx={ctx} product={product} />;
     case 'email':
@@ -138,13 +150,19 @@ function Body({ view }: { view: PageView }) {
   }
 }
 
-export function renderPage(view: PageView): string {
-  const waiting =
-    view.page === 'waiting'
-      ? { statusUrl: action(view.ctx.tenant, 'status'), pageUrl: `/t/${view.ctx.tenant}/f` }
-      : undefined;
+/** How the request looks: only used to put the wallet page's link or QR code first. */
+export interface RenderOptions {
+  phone?: boolean;
+}
+
+export function renderPage(view: PageView, opts: RenderOptions = {}): string {
+  const polls = view.page === 'waiting' || view.page === 'wallet';
+  const waiting = polls
+    ? { statusUrl: action(view.ctx.tenant, 'status'), pageUrl: `/t/${view.ctx.tenant}/f` }
+    : undefined;
+  // The wallet page refreshes slowly without JavaScript: a reload folds the QR code away again.
   const refresh = waiting
-    ? { seconds: 5, url: waiting.pageUrl }
+    ? { seconds: view.page === 'wallet' ? 20 : 5, url: waiting.pageUrl }
     : view.page === 'handover' && view.handoverUrl
       ? { seconds: 0, url: view.handoverUrl }
       : undefined;
@@ -154,7 +172,7 @@ export function renderPage(view: PageView): string {
       {...(waiting ? { waiting } : {})}
       {...(refresh ? { refresh } : {})}
     >
-      <Body view={view} />
+      <Body view={view} phone={opts.phone === true} />
     </Layout>,
   )}\n`;
 }
