@@ -95,6 +95,7 @@ Tested by the conformance suite with `driver-mock` producing each end.
 - The flow cookie `__Host-f` holds a random 256-bit **flow secret** (`Secure`, `HttpOnly`, `SameSite=Lax`, path `/`, no `Max-Age`: a session cookie).
 - Redis holds the flow under `HMAC(flow secret)` as ciphertext encrypted with a key derived from the flow secret (HKDF, XChaCha20-Poly1305). So Redis alone, or a memory dump of Redis, does not reveal which address is in which flow. Lifetime 30 minutes from start, 15 minutes idle.
 - Driver references (provider session ids) map to the flow through a separate Redis entry `HMAC(driver, reference) → flow handle`, so a webhook without the cookie can deposit its outcome. The deposited outcome holds only `adult | not_adult | failed`; it joins the flow when the browser polls or returns.
+- Format v1 (`packages/formats/src/flow.ts`): flow handle = base64url `HMAC-SHA-256(flow_secret, "herodes/v1/flow-handle")`; sealed state = `0x01` ‖ nonce (24) ‖ XChaCha20-Poly1305(`HKDF-SHA-256(flow_secret, no salt, "herodes/v1/flow")`, nonce, JSON right-padded with `0x00` to a fixed 4096 bytes, aad `"herodes/v1/flow" 0x00 tenant`): every stored flow has the same length (4137 bytes), so none gives away the length of the address, and a blob copied under another tenant's prefix does not open. State over 4096 bytes fails the write; every field is capped (the configuration caps return URIs at 512 characters). Reference handle = base64url `HMAC-SHA-256(key, "herodes/v1/reference" 0x00 driver 0x00 reference)` with a 32-byte key. Vectors: `packages/formats/vectors/v1/flow.json`.
 - Flow state holds: tenant, app, request `jti`, `state`, `return_uri`, profile, blocking variant, the identifier once known, step, chosen method, driver reference. Never evidence.
 
 ## 4. Records and cryptography
@@ -121,7 +122,7 @@ content_key = HKDF-SHA-256(ikm = k, salt = tenant_secret, info = "herodes/v1/con
 - `tenant_secret`: 32 random bytes from the environment, never in MongoDB or the repository. Why Argon2id with a server secret, per Chris (brief 3.2): with database and secret both leaked, address lists can only be tried slowly.
 - The Argon2id parameters are part of format v1. The build spike measures them on the reference host and may adjust them once before the first release (target 50 to 100 ms); after the release they change only with a new version.
 - Argon2id runs **only** after the identifier is authenticated (3.1 step 4), and for lookups and deletions only after the app signature is verified. A process-wide semaphore bounds concurrent derivations (default 2, queue 16); beyond it, browser requests get the static "busy, try again" page and API calls `503`, both after the latency floor.
-- Library: `hash-wasm` (WebAssembly, runs on Bun and in Node test tooling, no native build). The build may switch to a native binding if it passes the same vectors.
+- Library: the runtime's built-in `node:crypto` `argon2()` (spike 1C): it runs on the native thread pool, so the event loop stays free, and it is about twice as fast as WebAssembly. The tests cross-check it against `hash-wasm` as an independent second implementation. Vectors: `packages/formats/vectors/v1/derive.json`.
 
 ### 4.3 Record
 
@@ -135,11 +136,13 @@ MongoDB collection `records_<tenant>`, one document shape for both outcomes:
 - `plaintext` = canonical JSON, right-padded with `0x00` to **128 bytes**; longer content is a bug and fails the write.
   - confirmed: `{"k":"c","th":18,"at":<unix s>,"m":"<driver:method>","a":"verified|estimated|declared","p":"<profile>"}`
   - blocked: `{"k":"b","u":<blocked until>,"pu":<paid blocked until, optional>}`
+  - Limits that keep the longest confirmed record inside 128 bytes (119 bytes): times are unix seconds `0` to `9999999999`; a method is `[a-z0-9-]{1,12}:[a-z0-9-]{1,19}`; a profile name is `[a-z0-9-]{1,24}`. The configuration schema uses the same patterns. Opening a record accepts only the canonical form and zero padding.
 - `x` (TTL index, M2) is present on **every** record and always a UTC midnight (day buckets):
   - blocked: the day after the later of `u` and `pu`;
   - confirmed with re-verification period `R`: the day after `at + R`;
-  - confirmed without: **last use + inactivity period** (default 730 days), refreshed when a flow or lookup hits the record and the stored `x` is more than 30 days older than the new value.
-- Primitives from `@noble/ciphers` and `@noble/hashes`, as in afuera.
+  - confirmed without: the day after **last use + inactivity period** (default 730 days), refreshed when a flow or lookup hits the record and the stored `x` is more than 30 days older than the new value.
+- "The day after t" is the UTC midnight that starts the next day, so `t` exactly on midnight gives the following midnight. With both `reverifyDays` and `inactivityDays` null, confirmations expire the day after last use + 3650 days (14).
+- Primitives from `@noble/ciphers` and `@noble/hashes`, as in afuera. Vectors: `packages/formats/vectors/v1/{record,expiry}.json`, written by `scripts/generate-format-vectors.ts` straight from this section without importing the package.
 
 **What M2 achieves and what it does not.** No field is present on one kind and absent on the other, and all records have the same length. The expiry date still differs: a block expires within days, a confirmation in months or years. This does not reach a person: without the tenant secret no record can be tied to an identifier, and whoever has the secret and a candidate address can decrypt the record anyway. What a database dump alone shows is how many blocks were written in the last few days, an aggregate. The inactivity expiry is a change against the brief, see section 14.
 
@@ -346,7 +349,7 @@ Follows afuera (`scai-ngo/afuera`), the Tidesson "product" shape:
 
 ## 10. Regulation (K4)
 
-Checked on 2026-12-06. The EU KIDS Act is still the Commission proposal COM(2026) 681 (procedure 2026/0286 (COD)), in Council and Parliament; **there is no final text**, so K4 can only be done against the proposal and must be repeated once it is adopted (13). The operative articles could not be read from EUR-Lex from this environment (the extracted text stops in the recitals); the article statements below rest on the recitals and explanatory memorandum, which were read, and on three independent commentaries that quote the articles identically (bratby.law, zyphe.com, dev.to/eidas-pro). Not legal advice.
+Checked on 2026-12-06, re-checked by spike 1D the same day (`docs/findings/double-blind-kids-act.md`). The EU KIDS Act is still the Commission proposal COM(2026) 681 of 17 September 2026 (procedure 2026/0286 (COD)), referred to IMCO on 22 October 2026 and awaiting the committee's decision, with no Council general approach; **there is no final text**, so K4 can only be done against the proposal and must be repeated once it is adopted (13). The operative articles could not be read from EUR-Lex from this environment (the extracted text stops in the recitals); the article statements below rest on the recitals and explanatory memorandum, which were read, and on three independent commentaries that quote the articles identically (bratby.law, zyphe.com, dev.to/eidas-pro). Not legal advice.
 
 | Question (K4) | Finding | Consequence for Herodes |
 |---|---|---|
@@ -357,6 +360,7 @@ Checked on 2026-12-06. The EU KIDS Act is still the Commission proposal COM(2026
 | Application date (Art. 43) | Six months after entry into force, per the commentaries; one notes the date is still bracketed in the proposal. | No date in Herodes; re-check before each release. |
 | Existing accounts | Art. 6(4) per the commentaries: within six months of application, establish age or disable; Art. 32(2) allows other evidence where the provider has a "high degree of confidence". | Brief 3.2a (gate existing accounts at next sign-in) fits; the client's grace period must be shorter than this window. |
 | Thresholds (K5) | 18 defines a minor; 15 for autonomous social and video accounts; 13 as the floor. Recital 24: nothing requires a provider to serve minors below 13, and providers that exclude minors remain bound to prevent their access. | Herodes stays at 18 by choice; the record keeps the threshold as a number. Recital 24 confirms the premise: an 18+ product still has to check. |
+| Double-blind (13.4) | Required for porn services in France (Arcom référentiel, at least one double-anonymity option) and Italy (AGCOM 96/25/CONS, which also bars the site from recognising a returning user through the age system). Not found elsewhere. The EU AV blueprint is double-blind by design. | `eudi:av-app` is double-blind; Yoti only with its `double_blind` session option; Didit not. Spike 1D proposes a `doubleBlind` method field, a `doubleBlindOnly` profile switch and a per-app option to keep no records (milestone 5). |
 
 ## 11. Testing
 
@@ -388,7 +392,7 @@ Test-first per brief 8. Beyond unit tests per package:
 
 To be checked in the first build phase, each with a finding to Chris:
 
-1. **Verifier spike**: which verifier backend image (no published image found; the AV docs name two repository variants), whether a TypeScript library could replace it, and its ZKP support (K2).
+1. **Verifier spike**: which verifier backend image, whether a TypeScript library could replace it, and its ZKP support (K2). Done in spike 1A (`docs/findings/eu-verifier-zkp.md`): images are published (`av-srv-verifier-endpoint`, `eudi-srv-verifier-endpoint`); no TypeScript replacement; ZKP only over the Digital Credentials API and not in any official verifier yet.
 2. **Relying-party registration** for the EUDI wallet and the AV app; no registration requirement is stated in the AV docs, the backend uses `pre-registered` or `x509_san_dns` client identification. Develop against the AV acceptance trusted list and test issuer.
 3. **Yoti and Didit**: hosted flows, webhooks, methods, bare threshold answers.
 4. **Double-blind** requirements per jurisdiction.
@@ -402,6 +406,7 @@ Decided by Chris on 2026-12-06:
 - Answer delivery by code redemption (3.1 step 10).
 - Bun as server runtime (2.1).
 - `eu` profile with a commercial `fallback` until the KIDS Act applies, then `zkpOnly` without fallback (6.2). Why: the DSA guidelines want more than one method today, the EU app is not live everywhere (Austria included), and the strict mode later is one configuration change.
+- v0.1.0 ships without zero-knowledge proofs (6.4; spike 1A, 2026-12-06): `eudi` methods use the official verifier with plain mdoc presentation of `age_over_18` and declare `zkp: false`; the Digital Credentials API route with a ZK verifier follows once an official verifier supports it. Why: the KIDS Act is still in committee, the EU app's ZK is not in its production build, and an experimental verifier in the trust path is the weaker position.
 
 Made in this spec, for Chris's review in the PR:
 

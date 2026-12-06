@@ -4,7 +4,7 @@ Herod ordered the children killed; this service only turns them away. The name i
 
 Herodes is a small self-hosted service that answers one question for any number of apps: **is the person behind this identifier a verified adult?** Apps hand the person to Herodes, Herodes lets them prove their age through a pluggable proof source (EU age verification app, EUDI wallets, Yoti, Didit), keeps only the result, and gives the app a signed `confirmed` or `not_confirmed`. Nothing more.
 
-Status: milestones 0, 2 and 3 of the [plan](docs/plan.md): repository, CI and image with `/healthz` and `/api/version`, the DAC v1 JSON Schemas and test vectors, and the reference client `@herodes/dac-client`. No age checks yet.
+Status: milestones 0, 2, 3 and 4 of the [plan](docs/plan.md): repository, CI and image with `/healthz` and `/api/version`, the DAC v1 JSON Schemas and test vectors, the reference client `@herodes/dac-client`, and the storage formats v1 (`@herodes/formats`: identifier derivation, encrypted records, sealed flow state) with their vectors. No age checks yet.
 
 | Document | What it is |
 |---|---|
@@ -29,6 +29,8 @@ pnpm --filter @herodes/server dev      # http://127.0.0.1:8080/healthz
 pnpm --filter @herodes/spec test       # DAC schemas against their vectors
 pnpm --filter @herodes/dac-client test # reference client against the vectors and a fake service
 bun run scripts/generate-dac-vectors.ts   # regenerate spec/v1/vectors (format changes only, with a new version)
+pnpm --filter @herodes/formats test    # storage formats against packages/formats/vectors/v1
+bun run scripts/generate-format-vectors.ts   # regenerate them (format changes only, with a new version byte)
 ```
 
 ## Running the image

@@ -19,6 +19,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
+    "@noble/ciphers": "2.4.0",
     "turbo": "2.11.14",
     "typescript": "5.9.3"
   }

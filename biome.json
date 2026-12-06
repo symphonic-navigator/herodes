@@ -15,7 +15,8 @@
       "!**/playwright-report",
       "!**/test-results",
       "!**/*.md",
-      "!spec/v1/vectors"
+      "!spec/v1/vectors",
+      "!packages/formats/vectors"
     ]
   },
   "formatter": {
