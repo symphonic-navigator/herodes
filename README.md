@@ -30,9 +30,11 @@ pnpm --filter @herodes/server dev      # http://127.0.0.1:8080/healthz
 
 Every merge to `master` publishes `ghcr.io/symphonic-navigator/herodes:master`, signed with cosign; version tags publish `:prerelease`, and `vX.Y.Z` tags also `:latest`. `version.txt` holds the next version.
 
+With direnv, `.envrc` sets `COMPOSE_FILE` to build from the checkout; the first command overrides it to pull the published image.
+
 ```sh
 cp .env.example .env
-HERODES_IMAGE=ghcr.io/symphonic-navigator/herodes:master docker compose up -d   # :latest exists from v0.1.0 on
+COMPOSE_FILE=compose.yaml HERODES_IMAGE=ghcr.io/symphonic-navigator/herodes:master docker compose up -d   # :latest exists from v0.1.0 on
 curl http://127.0.0.1:8080/api/version     # e.g. 0.1.0-pre.12 (abc1234, 2026-12-06T12:00:00Z)
 COMPOSE_FILE=compose.yaml:compose.build.yaml docker compose up --build   # build from this checkout
 ```

@@ -6,6 +6,7 @@
 
 import { createApp } from './app.js';
 import { ConfigError, readPort, readVersion } from './env.js';
+import { notFound } from './http.js';
 import { logError, logStatic } from './log.js';
 
 type Env = Record<string, string | undefined>;
@@ -20,7 +21,7 @@ async function serve(env: Env): Promise<number> {
     fetch: app.fetch,
     error(err) {
       logError('server', err);
-      return new Response('Not Found\n', { status: 404 });
+      return notFound();
     },
   });
   logStatic(`listening on port ${server.port}, version ${version}`);

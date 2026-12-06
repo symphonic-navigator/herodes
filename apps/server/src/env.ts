@@ -14,7 +14,7 @@ export function readPort(env: Env = process.env): number {
   const raw = env.HERODES_PORT;
   if (raw === undefined || raw === '') return 8080;
   const n = Number(raw);
-  if (!Number.isInteger(n) || n < 0 || n > 65535) {
+  if (!Number.isInteger(n) || n < 1 || n > 65535) {
     throw new ConfigError('HERODES_PORT must be a port number');
   }
   return n;
