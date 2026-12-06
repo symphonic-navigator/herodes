@@ -89,6 +89,8 @@ export class DiditMock {
       ...base,
       uuid: AGE_ESTIMATION_WORKFLOW,
       template: 'Age Estimation (ISO/IEC 27566-1)',
+      // The driver's default estimation threshold (a buffer above 18).
+      age_threshold: 25,
     });
     this.workflows.set(KYC_WORKFLOW, {
       uuid: KYC_WORKFLOW,

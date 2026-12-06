@@ -111,16 +111,20 @@ describe('yoti driver: methods and configuration', () => {
       { ...ok, apiUrl: 'https://user:pw@age.yoti.com/api/v1' },
       { ...ok, serviceUrl: 'ftp://age.yoti.com' },
       { ...ok, pollMs: 5 },
+      { ...ok, estimationThreshold: 17 },
+      { ...ok, estimationThreshold: 31 },
+      { ...ok, estimationThreshold: 21.5 },
     ];
     for (const cfg of bad) {
       await expect(new YotiDriver(env).configure(cfg, BARE)).rejects.toThrow();
     }
     await new YotiDriver(env).configure(ok, BARE);
+    await new YotiDriver(env).configure({ ...ok, estimationThreshold: 18 }, BARE);
   });
 });
 
 describe('yoti driver: sessions', () => {
-  test('a session asks for threshold 18 of type OVER for exactly the chosen method', async () => {
+  test('a session asks for one threshold of type OVER for exactly the chosen method (estimation: 25)', async () => {
     const s = await setup();
     for (const [method, key] of [
       ['digital-id', 'digital_id'],
@@ -130,7 +134,10 @@ describe('yoti driver: sessions', () => {
       const { session, url, reference } = await started(s, method);
       const b = session.body;
       expect(b.type).toBe('OVER');
-      expect(b[key]).toMatchObject({ allowed: true, threshold: 18 });
+      expect(b[key]).toMatchObject({
+        allowed: true,
+        threshold: key === 'age_estimation' ? 25 : 18,
+      });
       for (const other of ['digital_id', 'age_estimation', 'doc_scan']) {
         if (other !== key) expect(b[other]).toBeUndefined();
       }
@@ -244,6 +251,12 @@ describe('yoti driver: results', () => {
     expect(r('COMPLETE', { reference_id: 'other' })).toBe('failed');
     expect(verdictOf(null, 'r', 'digital-id')).toBe('failed');
     expect(verdictOf('COMPLETE', 'r', 'digital-id')).toBe('failed');
+    // Age estimation passes only at its own threshold (a buffer above 18).
+    const est = (age: number, threshold?: number) =>
+      verdictOf({ type: 'OVER', age, reference_id: 'r', status: 'COMPLETE' }, 'r', 'age-estimation', threshold);
+    expect(est(25)).toBe('adult');
+    expect(est(18)).toBe('failed');
+    expect(est(21, 21)).toBe('adult');
   });
 
   test('the browser coming back reads the result for the attempt its flow waits on', async () => {

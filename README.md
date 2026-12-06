@@ -176,6 +176,8 @@ Both are hosted flows: the person is sent to the provider ("Taking you to Yotiâ€
 | `didit:id-document` | Workflow "Age Verification (ISO/IEC 27566-1)" | `verified` |
 | `didit:age-estimation` | Workflow "Age Estimation (ISO/IEC 27566-1)" | `estimated` |
 
+**Age estimation uses a buffer**: `yoti:age-estimation` asks Yoti for threshold 25 and Didit's estimation workflow must be set to 25 (`estimationThreshold`, 18 to 30), because an estimate has an error of a few years and the Commission's guidelines on Art. 28 DSA accept estimation only with adequate accuracy. Someone between 18 and 25 who fails the estimate gets `failed` (no block) and can use a document or another method. The record still says 18.
+
 None is EU-certified, zero-knowledge or double-blind, so an `euCertifiedOnly`, `zkpOnly` or `doubleBlindOnly` profile can list them only under `fallback`.
 
 ```yaml
@@ -185,6 +187,7 @@ drivers:
     keyEnv: HERODES_ACME_YOTI_KEY
     notificationKeyEnv: HERODES_ACME_YOTI_NOTIFICATION_KEY   # Yoti's published notification public key (PEM)
     costCap: { perDay: 20, perMonth: 300 }
+    # estimationThreshold: 25   # age-estimation passes only at this estimated age (18 to 30)
     # apiUrl: https://age.yoti.com/api/v1    serviceUrl: https://age.yoti.com    pollMs: 3000
   didit:
     keyEnv: HERODES_ACME_DIDIT_KEY
@@ -193,6 +196,7 @@ drivers:
       id-document: 00000000-0000-4000-8000-000000000000
       age-estimation: 00000000-0000-4000-8000-000000000001
     costCap: { perDay: 20, perMonth: 300 }
+    # estimationThreshold: 25   # the age-estimation workflow's threshold must equal this (18 to 30)
     # apiUrl: https://verification.didit.me    deleteSessions: true    pollMs: 3000
 ```
 

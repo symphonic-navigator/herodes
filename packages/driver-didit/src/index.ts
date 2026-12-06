@@ -84,7 +84,15 @@ export interface DiditConfig {
   deleteSessions?: boolean;
   /** How often returned attempts are read again while pending; default 3000 ms. */
   pollMs?: number;
+  /**
+   * The threshold the `age-estimation` workflow must have, 18 to 30; default 25
+   * (a buffer above 18 for the estimate's error). Set it in Didit's console too.
+   */
+  estimationThreshold?: number;
 }
+
+/** Age estimation must use a buffer above 18 for its error (Commission guidelines on Art. 28 DSA). */
+export const DEFAULT_ESTIMATION_THRESHOLD = 25;
 
 type Env = Record<string, string | undefined>;
 
@@ -125,12 +133,22 @@ interface Parsed {
   apiUrl: string;
   deleteSessions: boolean;
   pollMs: number;
+  estimationThreshold: number;
 }
 
 function parseConfig(cfg: unknown, env: Env): Parsed {
   if (typeof cfg !== 'object' || cfg === null || Array.isArray(cfg)) invalid();
-  const { keyEnv, webhookSecretEnv, workflows, apiUrl, deleteSessions, pollMs, costCap, ...rest } =
-    cfg as Record<string, unknown>;
+  const {
+    keyEnv,
+    webhookSecretEnv,
+    workflows,
+    apiUrl,
+    deleteSessions,
+    pollMs,
+    estimationThreshold,
+    costCap,
+    ...rest
+  } = cfg as Record<string, unknown>;
   if (Object.keys(rest).length > 0) invalid();
   // Every method is paid; the core refuses a profile naming one without a cap (spec 5.4).
   void costCap;
@@ -149,6 +167,17 @@ function parseConfig(cfg: unknown, env: Env): Parsed {
       invalid();
     poll = pollMs;
   }
+  let estimation = DEFAULT_ESTIMATION_THRESHOLD;
+  if (estimationThreshold !== undefined) {
+    if (
+      typeof estimationThreshold !== 'number' ||
+      !Number.isInteger(estimationThreshold) ||
+      estimationThreshold < 18 ||
+      estimationThreshold > 30
+    )
+      invalid();
+    estimation = estimationThreshold;
+  }
   return {
     key: envValue(env, keyEnv),
     secret: envValue(env, webhookSecretEnv),
@@ -156,6 +185,7 @@ function parseConfig(cfg: unknown, env: Env): Parsed {
     apiUrl: baseUrl(apiUrl),
     deleteSessions: deleteSessions ?? true,
     pollMs: poll,
+    estimationThreshold: estimation,
   };
 }
 
@@ -230,7 +260,7 @@ export class DiditDriver implements Driver {
   async configure(cfg: unknown, ctx: DriverContext): Promise<void> {
     const c = parseConfig(cfg, this.env);
     // Fail closed: each workflow must be its method's ISO/IEC 27566-1 template,
-    // threshold 18. A workflow Didit shows to be anything else refuses the
+    // threshold 18 (age estimation: `estimationThreshold`). A workflow Didit shows to be anything else refuses the
     // start. One Didit cannot be asked about now (down, timeout) is checked
     // again before its first session instead, so a Didit outage does not keep
     // the whole server (and every other tenant) down; no session is created
@@ -268,7 +298,8 @@ export class DiditDriver implements Driver {
     } catch {
       return 'refused';
     }
-    return isIsoAgeTemplate(workflow, id, method) ? 'ok' : 'refused';
+    const threshold = method === 'age-estimation' ? c.estimationThreshold : 18;
+    return isIsoAgeTemplate(workflow, id, method, threshold) ? 'ok' : 'refused';
   }
 
   /** Workflows not checked at start because Didit could not be reached. */

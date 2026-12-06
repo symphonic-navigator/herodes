@@ -45,8 +45,17 @@ function numbers(obj: Record<string, unknown>, keys: string[]): number[] {
   return out;
 }
 
-/** Whether a workflow object is the ISO/IEC 27566-1 template for `method` with threshold 18. */
-export function isIsoAgeTemplate(workflow: unknown, id: string, method: DiditMethod): boolean {
+/**
+ * Whether a workflow object is the ISO/IEC 27566-1 template for `method` with
+ * `threshold`: 18 for documents; for age estimation the configured buffer
+ * above 18 (`estimationThreshold`, default 25).
+ */
+export function isIsoAgeTemplate(
+  workflow: unknown,
+  id: string,
+  method: DiditMethod,
+  threshold = 18,
+): boolean {
   if (typeof workflow !== 'object' || workflow === null || Array.isArray(workflow)) return false;
   const w = workflow as Record<string, unknown>;
   const ids = strings(w, ['uuid', 'id', 'workflow_id']);
@@ -56,7 +65,7 @@ export function isIsoAgeTemplate(workflow: unknown, id: string, method: DiditMet
   // A template of another kind under another key is a contradiction: refuse.
   if (templates.some((t) => t.includes('27566') && t !== norm(TEMPLATE[method]))) return false;
   const thresholds = numbers(w, THRESHOLD_KEYS);
-  return thresholds.length > 0 && thresholds.every((t) => t === 18);
+  return thresholds.length > 0 && thresholds.every((t) => t === threshold);
 }
 
 /** Keys that hold evidence about a person; none may carry a value in a decision. */
