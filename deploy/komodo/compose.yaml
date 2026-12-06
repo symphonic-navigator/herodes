@@ -1,0 +1,111 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Komodo stack behind the shared Traefik (external network traefik-proxy,
+# entrypoint websecure). Production and staging use the same files and differ
+# only in their Komodo Environment (APP_HOST, APP_ROUTER, HERODES_IMAGE, ...).
+# See docs/deployment.md.
+#
+# Extra compose files, added in the stack's "File Paths" after this one:
+#   compose.eudi.yaml      the EU age verification app and EUDI wallets (verifier
+#                          sidecar and its trust validator); needed for `eudi`.
+#   compose.wildcard.yaml  wildcard certificate, keeps the host name out of
+#                          Certificate Transparency logs.
+#
+# Networks: `default` is internal (MongoDB, Redis, the sidecars' APIs, no way
+# out); `egress` lets herodes reach SMTP and the commercial providers;
+# `traefik-proxy` is the only way in.
+
+services:
+  herodes:
+    image: ${HERODES_IMAGE:-ghcr.io/symphonic-navigator/herodes:latest}
+    restart: unless-stopped
+    environment:
+      HERODES_CONFIG: /config/herodes.yaml
+      HERODES_MONGO_URL: mongodb://mongo:27017/herodes
+      HERODES_REDIS_URL: redis://redis:6379/0
+      # Traefik is the only way in, so the right-most X-Forwarded-For entry is the client (spec 5.1).
+      HERODES_TRUST_PROXY: "true"
+    # Tenant secrets, signing keys, SMTP URLs and driver keys: the configuration file names
+    # the variables, the Komodo Environment holds them. Komodo writes that Environment to .env
+    # in the run directory (deploy/komodo); the container gets all of it, because tenant names
+    # are the operator's. Keep nothing in the Environment that herodes must not see.
+    env_file:
+      - path: ${HERODES_ENV_FILE:-.env}
+        required: true
+    volumes:
+      # The configuration file lives on the host, not in the repository: it names the host.
+      - ${HERODES_CONFIG_DIR:?set HERODES_CONFIG_DIR}:/config:ro
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    # Argon2id needs 64 MiB per running derivation (semaphore default 2).
+    mem_limit: ${HERODES_MEM_LIMIT:-512m}
+    pids_limit: 256
+    # Herodes prints only static lines (start-up, error classes); keep them small.
+    logging:
+      driver: json-file
+      options: { max-size: 1m, max-file: "2" }
+    depends_on:
+      mongo: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    networks: [default, egress, traefik-proxy]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=traefik-proxy
+      # Router and service names are global in Traefik: every stack needs its own APP_ROUTER.
+      - traefik.http.routers.${APP_ROUTER:-herodes}.rule=Host(`${APP_HOST:?set APP_HOST}`)
+      - traefik.http.routers.${APP_ROUTER:-herodes}.entrypoints=websecure
+      - traefik.http.routers.${APP_ROUTER:-herodes}.tls.certresolver=${APP_CERT_RESOLVER:-letsencrypt}
+      # Zero logging also means the proxy in front: no access log, no traces for this host.
+      - traefik.http.routers.${APP_ROUTER:-herodes}.observability.accesslogs=false
+      - traefik.http.routers.${APP_ROUTER:-herodes}.observability.tracing=false
+      - traefik.http.routers.${APP_ROUTER:-herodes}.observability.metrics=false
+      - traefik.http.services.${APP_ROUTER:-herodes}.loadbalancer.server.port=8080
+
+  mongo:
+    # mongo:8
+    image: ${HERODES_MONGO_IMAGE:-mongo@sha256:a387ca714af4a646dc05ae2006998315875726f93be45fe83be5f7076b636afa}
+    restart: unless-stopped
+    hostname: mongo
+    command: ["mongod", "--quiet", "--slowms", "600000"]
+    volumes: [mongo-data:/data/db]
+    mem_limit: ${HERODES_MONGO_MEM_LIMIT:-1g}
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID, CHOWN, DAC_OVERRIDE]
+    security_opt: [no-new-privileges:true]
+    logging: { driver: none }
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [default]
+
+  redis:
+    # redis:8-alpine; nothing short-lived reaches a disk (spec 2.1).
+    image: ${HERODES_REDIS_IMAGE:-redis@sha256:87c61606a75b9881ae72965b6c1e3a6d676294877cad108035812c34b06b7434}
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--loglevel", "warning"]
+    mem_limit: ${HERODES_REDIS_MEM_LIMIT:-256m}
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID]
+    security_opt: [no-new-privileges:true]
+    logging: { driver: none }
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks: [default]
+
+networks:
+  default:
+    internal: true
+  egress: {}
+  traefik-proxy:
+    external: true
+
+volumes:
+  mongo-data:

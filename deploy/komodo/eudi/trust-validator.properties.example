@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Trust sources for eudi-srv-trust-validator (compose.eudi.yaml). Copy to
+# HERODES_EUDI_DIR/trust-validator.properties on the host and fill in the
+# values from the trusted lists' publication pages. Property names are those of
+# eudi-srv-trust-validator 0.3.1-alpha (its README, "Trust Sources").
+#
+# The verifier asks for use case "age-verification" for the proof-of-age
+# attestation eu.europa.ec.av.1 (method eudi:av-app), and for the PID provider
+# source for an EUDI wallet's PID (method eudi:wallet). A source left out means
+# that method's presentations are never trusted: fail closed.
+#
+# Production: the EU AV trusted list, published by the Commission on the eIDAS
+# dashboard (https://eidas.ec.europa.eu/efda/trust-services/browse/av-tl).
+# Development: the acceptance list
+# (https://acceptance.eidas.ec.europa.eu/efda/trust-services/browse/av-tl).
+# Never point production at the acceptance list: it trusts test issuers.
+
+# --- eudi:av-app: Proof of Age attestation providers -------------------------
+trust-validator.trust-sources.eaa-providers[0].use-case=age-verification
+trust-validator.trust-sources.eaa-providers[0].lotl.location=https://REPLACE/with/the/AV/trusted/list.xml
+trust-validator.trust-sources.eaa-providers[0].lotl.signature-verification.location=file:/eudi/av-tl-signers.jks
+trust-validator.trust-sources.eaa-providers[0].lotl.signature-verification.key-store-type=JKS
+trust-validator.trust-sources.eaa-providers[0].lotl.signature-verification.password=REPLACE
+trust-validator.trust-sources.eaa-providers[0].lotl.issuance-service=REPLACE-with-the-service-type-identifier-of-the-list
+trust-validator.trust-sources.eaa-providers[0].lotl.revocation-service=REPLACE-with-the-service-type-identifier-of-the-list
+
+# --- eudi:wallet: PID providers (only if a profile offers eudi:wallet) -------
+# trust-validator.trust-sources.pid-providers.lotl.location=https://REPLACE/with/the/EU/LOTL.xml
+# trust-validator.trust-sources.pid-providers.lotl.signature-verification.location=file:/eudi/lotl-signers.jks
+# trust-validator.trust-sources.pid-providers.lotl.signature-verification.key-store-type=JKS
+# trust-validator.trust-sources.pid-providers.lotl.signature-verification.password=REPLACE
+# trust-validator.trust-sources.pid-providers.lotl.issuance-service=http://uri.etsi.org/Svc/Svctype/Provider/PID
+# trust-validator.trust-sources.pid-providers.lotl.revocation-service=http://uri.etsi.org/Svc/Svctype/Provider/PID

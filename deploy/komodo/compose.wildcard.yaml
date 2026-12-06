@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Optional extra compose file: request a wildcard certificate for the parent
+# domain instead of one naming this host. Public Certificate Transparency logs
+# then show *.APP_CERT_DOMAIN, not the service's own host name.
+# Needs a DNS-01 resolver in Traefik (APP_CERT_RESOLVER), because Let's Encrypt
+# issues wildcards only through DNS challenges. See docs/deployment.md.
+# With compose.eudi.yaml, list this file after it: it covers both routers.
+
+services:
+  herodes:
+    labels:
+      - traefik.http.routers.${APP_ROUTER:-herodes}.tls.domains[0].main=${APP_CERT_DOMAIN:?set APP_CERT_DOMAIN}
+      - traefik.http.routers.${APP_ROUTER:-herodes}.tls.domains[0].sans=*.${APP_CERT_DOMAIN}
