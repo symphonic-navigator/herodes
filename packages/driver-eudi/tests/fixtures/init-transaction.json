@@ -1,0 +1,8 @@
+{
+  "_source": "Shape of POST /ui/presentations (200) of av-srv-verifier-endpoint, from its README and source (spike 1A, docs/findings/eu-verifier-zkp.md). The mock fills in the values.",
+  "transaction_id": "<transaction id>",
+  "client_id": "x509_san_dns:age.example.org",
+  "request_uri": "<public url>/wallet/request.jwt/<request id>",
+  "request_uri_method": "get",
+  "authorization_request_uri": "haip-vp://?client_id=<client id>&request_uri=<request uri>"
+}

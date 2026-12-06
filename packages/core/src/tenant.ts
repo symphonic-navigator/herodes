@@ -53,6 +53,12 @@ export interface Tenant {
   records: RecordStore;
 }
 
+export type AttemptLookup = (
+  tenant: Tenant,
+  driver: string,
+  req: Request,
+) => Promise<string | null>;
+
 export type Reporter = (
   tenant: Tenant,
   driver: string,
@@ -79,6 +85,7 @@ export async function createTenant(
   db: Db,
   clock: Clock,
   report: Reporter,
+  attemptOf: AttemptLookup = async () => null,
 ): Promise<Tenant> {
   const config = herodes.tenants[id];
   if (!config) throw new ConfigError('unknown tenant');
@@ -109,6 +116,7 @@ export async function createTenant(
       tenant: id,
       clock,
       report: (reference, outcome) => report(tenant, driverId, reference, outcome),
+      attemptOf: (req) => attemptOf(tenant, driverId, req),
       publicUrl: (path) =>
         `${herodes.publicUrl}/t/${id}/drivers/${driverId}${path.startsWith('/') ? path : `/${path}`}`,
     };

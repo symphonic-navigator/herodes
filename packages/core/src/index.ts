@@ -7,6 +7,7 @@ export * from './answers.js';
 export * from './clock.js';
 export { loadConfig } from './config/load.js';
 export * from './config/types.js';
+export { FLOW_COOKIE } from './cookie.js';
 export * from './core.js';
 export * from './costcap.js';
 export * from './deletion.js';

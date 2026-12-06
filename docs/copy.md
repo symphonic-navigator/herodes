@@ -97,6 +97,8 @@ Wallet on this device? [Open wallet]
 [Open wallet]
 Wallet on another device? [Show QR code]
 
+*(Both: page title "Confirm your age"; the QR code is read aloud as "QR code for your wallet app"; "Back to {product}" below. The page moves on by itself once the wallet has answered.)*
+
 ### Hand-over to another site
 **Taking you to {provider}…**
 [Continue to {provider}] *(moves on by itself; the link is for browsers that don't)*

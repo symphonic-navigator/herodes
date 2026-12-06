@@ -86,6 +86,9 @@ export interface FlowState {
   step: Step;
   method?: string;
   ref?: string;
+  /** A wallet hand-over's links (spec 6.4): same-device link and cross-device QR content. */
+  wsd?: string;
+  wcd?: string;
   /** Derived keys once the identifier is authenticated, base64url (spec 4.2). */
   lid?: string;
   ck?: string;
@@ -97,6 +100,7 @@ export interface FlowState {
 
 export type PageName =
   | 'handover'
+  | 'wallet'
   | 'blocking'
   | 'email'
   | 'code'
@@ -163,6 +167,8 @@ export type FlowView =
       notice?: EmailNotice;
       /** The proof source's URL, on the hand-over page. */
       handoverUrl?: string;
+      /** The wallet page's links: "Open wallet" and the QR code's content. */
+      wallet?: { sameDevice: string; crossDevice: string };
       /** Set a fresh flow cookie with this value. */
       setCookie?: string;
       clearCookie?: boolean;
@@ -200,6 +206,16 @@ interface Loaded {
   secret: Uint8Array;
   flow: FlowState;
   app: AppRuntime;
+}
+
+/** A wallet link for the QR code: `<scheme>://…`, printable ASCII, never a script or data scheme. */
+function isWalletLink(link: unknown): link is string {
+  if (typeof link !== 'string' || link.length > 2048) return false;
+  const m = /^([a-z][a-z0-9+.-]{0,31}):\/\/[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]+$/.exec(link);
+  if (!m) return false;
+  return !['javascript', 'data', 'vbscript', 'file', 'blob', 'http', 'https'].includes(
+    m[1] as string,
+  );
 }
 
 function originOf(uri: string | undefined): string | null {
@@ -650,6 +666,18 @@ export class FlowEngine {
     return { done: deposited === 1 };
   }
 
+  /**
+   * For a driver callback (DriverContext.attemptOf): the reference of the
+   * attempt the flow behind `cookie` is waiting on with `driver`, or null.
+   */
+  async attemptOf(tenant: Tenant, driver: string, cookie: string | null): Promise<string | null> {
+    const l = await this.load(tenant, cookie);
+    if (!l) return null;
+    if (l.flow.step !== 'handover' || this.timedOut(l.flow)) return null;
+    if (!l.flow.ref || !l.flow.method?.startsWith(`${driver}:`)) return null;
+    return l.flow.ref;
+  }
+
   /** Step 4 and 5: derive (M5), read the record, and decide. */
   private async afterIdentifier(tenant: Tenant, l: Loaded, subject: string): Promise<FlowView> {
     let keys: SubjectKeys;
@@ -736,17 +764,27 @@ export class FlowEngine {
     l.flow.method = method;
     let url: string;
     let reference: string;
+    let wallet: { sameDevice: string; crossDevice: string } | null = null;
+    const isUrl = (u: unknown): u is string =>
+      typeof u === 'string' && u.length <= 2048 && (u.startsWith('https://') || isLoopbackHttp(u));
     try {
       const h = await driver.start(handle, method.slice(driverId.length + 1));
-      // Wallet hand-overs arrive with the eudi driver (milestone 9).
-      if (h.kind !== 'redirect') throw new TypeError('unsupported hand-over');
       if (typeof h.reference !== 'string' || h.reference === '' || h.reference.length > 512) {
         throw new TypeError('invalid reference');
       }
-      if (!h.url.startsWith('https://') && !isLoopbackHttp(h.url)) {
-        throw new TypeError('invalid hand-over url');
+      if (h.kind === 'redirect') {
+        if (!isUrl(h.url)) throw new TypeError('invalid hand-over url');
+        url = h.url;
+      } else if (h.kind === 'wallet') {
+        // Spec 6.4: "Open wallet" opens the wallet app; the QR code holds the other link.
+        if (!isWalletLink(h.sameDevice) || !isWalletLink(h.crossDevice)) {
+          throw new TypeError('invalid wallet hand-over');
+        }
+        url = ''; // unused: the wallet page stays on the service
+        wallet = { sameDevice: h.sameDevice, crossDevice: h.crossDevice };
+      } else {
+        throw new TypeError('unsupported hand-over');
       }
-      url = h.url;
       reference = h.reference;
     } catch {
       l.flow.step = 'failed';
@@ -763,13 +801,29 @@ export class FlowEngine {
     await this.deps.redis.del(this.outcomeKey(tenant, l.secret));
     l.flow.ref = reference;
     l.flow.step = 'handover';
+    if (wallet) {
+      l.flow.wsd = wallet.sameDevice;
+      l.flow.wcd = wallet.crossDevice;
+    } else {
+      delete l.flow.wsd;
+      delete l.flow.wcd;
+    }
     await this.save(tenant, l);
+    // A wallet hand-over stays on the service's own page: QR code and "Open wallet".
+    if (wallet) return this.walletPage(tenant, l);
     // A form's redirect must stay inside CSP form-action (spec 7.1): a hand-over to
     // another origin goes through a page that moves on by itself, not a 303.
     if (originOf(url) === originOf(tenant.publicUrl)) return { kind: 'redirect', location: url };
     return this.page(tenant, l, 'handover', {
       method: choice(tenant, method),
       handoverUrl: url,
+    });
+  }
+
+  private walletPage(tenant: Tenant, l: Loaded): FlowView {
+    return this.page(tenant, l, 'wallet', {
+      ...(l.flow.method ? { method: choice(tenant, l.flow.method) } : {}),
+      wallet: { sameDevice: l.flow.wsd as string, crossDevice: l.flow.wcd as string },
     });
   }
 
@@ -798,6 +852,7 @@ export class FlowEngine {
       current === null ||
       from !== current
     ) {
+      if (l.flow.wsd && l.flow.wcd) return this.walletPage(tenant, l);
       return this.page(tenant, l, 'waiting', {
         ...(l.flow.method ? { method: choice(tenant, l.flow.method) } : {}),
       });
@@ -873,7 +928,15 @@ export class FlowEngine {
     if (!l.flow.ref || !l.flow.method) return;
     const driverId = l.flow.method.slice(0, l.flow.method.indexOf(':'));
     await this.deps.redis.del(this.referenceKey(tenant, driverId, l.flow.ref));
+    // The driver may stop working on it (a poll loop, a session at the provider).
+    try {
+      tenant.drivers.get(driverId)?.cancel?.(l.flow.ref);
+    } catch {
+      // A driver's cleanup never breaks a flow.
+    }
     delete l.flow.ref;
+    delete l.flow.wsd;
+    delete l.flow.wcd;
   }
 
   /** "Back to {product}" from any page of a running flow: ends it `not_confirmed` (M1). */

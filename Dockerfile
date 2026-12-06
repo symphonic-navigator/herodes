@@ -10,6 +10,7 @@ COPY apps/server/package.json apps/server/
 COPY packages/core/package.json packages/core/
 COPY packages/dac-client/package.json packages/dac-client/
 COPY packages/dac-conformance/package.json packages/dac-conformance/
+COPY packages/driver-eudi/package.json packages/driver-eudi/
 COPY packages/driver-mock/package.json packages/driver-mock/
 COPY packages/formats/package.json packages/formats/
 COPY spec/package.json spec/

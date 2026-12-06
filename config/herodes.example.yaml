@@ -35,6 +35,8 @@ tenants:
     drivers:
       # Every driver with paid methods needs a costCap, or the server refuses to start (spec 5.4).
       mock: { slowMs: 3000, costCap: { perDay: 20, perMonth: 300 } }
+      # The EU age verification app and EUDI wallets need the verifier sidecar (README, spec 6.4):
+      # eudi: { verifierUrl: http://verifier:8080 }
     apps:
       shop:
         product: Demo Shop
@@ -55,6 +57,11 @@ tenants:
           test:
             methods: [mock:pass, mock:fail, mock:error, mock:slow]
             fallback: [mock:paid]
+          # With the eudi driver configured:
+          # eu:
+          #   euCertifiedOnly: true
+          #   methods: [eudi:av-app, eudi:wallet]
+          #   fallback: [mock:paid]
           eu-strict:
             euCertifiedOnly: true
             zkpOnly: true

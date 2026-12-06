@@ -77,6 +77,16 @@ export const COPY = {
     heading: (provider: string) => `Taking you to ${provider}…`,
     link: (provider: string) => `Continue to ${provider}`,
   },
+  wallet: {
+    title: 'Confirm your age',
+    desktopHeading: 'Scan with your wallet app',
+    thisDevice: 'Wallet on this device?',
+    open: 'Open wallet',
+    phoneHeading: 'Open your wallet app',
+    otherDevice: 'Wallet on another device?',
+    showQr: 'Show QR code',
+    qrLabel: 'QR code for your wallet app',
+  },
   waiting: {
     title: 'Waiting',
     heading: (provider: string) => `Waiting for ${provider}…`,

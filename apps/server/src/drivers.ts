@@ -9,6 +9,7 @@
 // is refused at start (fail closed).
 
 import type { DriverRegistry } from '@herodes/core';
+import { createEudiDriver } from '@herodes/driver-eudi';
 import { createMockDriver } from '@herodes/driver-mock';
 
 type Env = Record<string, string | undefined>;
@@ -19,6 +20,7 @@ export function mockEnabled(env: Env): boolean {
 
 export function driverRegistry(env: Env = process.env): DriverRegistry {
   const registry: DriverRegistry = new Map();
+  registry.set('eudi', createEudiDriver);
   if (mockEnabled(env)) registry.set('mock', createMockDriver);
   return registry;
 }
