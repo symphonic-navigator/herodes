@@ -5,7 +5,8 @@
 # then show *.APP_CERT_DOMAIN, not the service's own host name.
 # Needs a DNS-01 resolver in Traefik (APP_CERT_RESOLVER), because Let's Encrypt
 # issues wildcards only through DNS challenges. See docs/deployment.md.
-# With compose.eudi.yaml, list this file after it: it covers both routers.
+# The wallet router of compose.eudi.yaml asks for no certificate of its own,
+# so the wildcard serves it as well.
 
 services:
   herodes:

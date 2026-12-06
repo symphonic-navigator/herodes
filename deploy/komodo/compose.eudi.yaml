@@ -60,7 +60,9 @@ services:
       # Only the wallet-facing paths; the /ui API (transactions, results) is never public.
       - traefik.http.routers.${APP_ROUTER:-herodes}-wallet.rule=Host(`${APP_HOST}`) && (PathPrefix(`/wallet/request.jwt/`) || PathPrefix(`/wallet/direct_post/`) || Path(`/wallet/public-keys.json`))
       - traefik.http.routers.${APP_ROUTER:-herodes}-wallet.entrypoints=websecure
-      - traefik.http.routers.${APP_ROUTER:-herodes}-wallet.tls.certresolver=${APP_CERT_RESOLVER:-letsencrypt}
+      # No resolver of its own: the herodes router's certificate (or wildcard) for the same host
+      # serves it, so this router never asks for a second certificate.
+      - traefik.http.routers.${APP_ROUTER:-herodes}-wallet.tls=true
       - traefik.http.routers.${APP_ROUTER:-herodes}-wallet.observability.accesslogs=false
       - traefik.http.routers.${APP_ROUTER:-herodes}-wallet.observability.tracing=false
       - traefik.http.routers.${APP_ROUTER:-herodes}-wallet.observability.metrics=false

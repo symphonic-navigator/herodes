@@ -4,7 +4,7 @@ Herod ordered the children killed; this service only turns them away. The name i
 
 Herodes is a small self-hosted service that answers one question for any number of apps: **is the person behind this identifier a verified adult?** Apps hand the person to Herodes, Herodes lets them prove their age through a pluggable proof source (EU age verification app, EUDI wallets, Yoti, Didit), keeps only the result, and gives the app a signed `confirmed` or `not_confirmed`. Nothing more.
 
-Status: milestones 0 to 10 of the [plan](docs/plan.md): repository, CI and image; the DAC v1 JSON Schemas and test vectors; the reference client `@herodes/dac-client`; the storage formats v1 (`@herodes/formats`); the core with the whole DAC API (`@herodes/core`): configuration, pushed requests, flows, records, codes, signed answers, lookup and deletion; and the **hosted pages** (React rendered on the server, Tailwind) with email confirmation by code, the blocking page in both variants, method choice, waiting and every exit, tested end to end in Chromium; and **abuse and cost protection**: rate limits (spec 5.1, with the code limit per address across every flow and the deletion page), the mandatory cost cap for paid drivers, paid blocks, daily statistics, the hosted deletion page and the operator CLI; the **conformance suite** `@herodes/dac-conformance`, which checks any DAC service or client against the contract (Herodes passes it, in process and in Chromium), and the **example app**, which puts a sign-up and an existing-account gate behind Herodes; and the first real proof source, the **`eudi` driver** (`@herodes/driver-eudi`): the EU age verification app and EUDI wallets through the official verifier sidecar, same-device and by QR code; and the commercial drivers **`yoti`** (`@herodes/driver-yoti`) and **`didit`** (`@herodes/driver-didit`), which so far are verified against provider mocks written from the public documentation only (see below). The **mock driver** (`@herodes/driver-mock`) serves tests and development.
+Status: **0.1.0 in preparation**. All eleven milestones of the [plan](docs/plan.md) are built: the DAC v1 contract with schemas, vectors, reference client and conformance suite; the storage formats; the core with the whole DAC API; the hosted pages with email codes; abuse and cost protection; statistics, deletion and the operator CLI; the example app; the drivers `eudi` (EU age verification app and EUDI wallets through the official verifier), `yoti` and `didit`; the Komodo stack and the operator documentation. Before relying on it, read [Known gaps in 0.1.0](#known-gaps-in-010).
 
 | Document | What it is |
 |---|---|
@@ -20,7 +20,11 @@ Status: milestones 0 to 10 of the [plan](docs/plan.md): repository, CI and image
 | [apps/example-app/](apps/example-app/README.md) | Example app with a sign-up and an existing-account gate (MIT) |
 | [config/herodes.example.yaml](config/herodes.example.yaml) | Example configuration (mock driver; `eudi`, `yoti`, `didit` commented) |
 | [docs/copy.md](docs/copy.md) | Text of the blocking and hosted pages |
-| [docs/reviews/2026-12-06-blue-team.md](docs/reviews/2026-12-06-blue-team.md) | Blue-team review of the brief |
+| [docs/deployment.md](docs/deployment.md) | Running Herodes: Komodo stack, the eudi sidecars, secrets, backups, staging |
+| [docs/security.md](docs/security.md) | Formats, derivation, signing, threat model and residual risks |
+| [docs/processing.md](docs/processing.md) | Description of processing for operators (GDPR Art. 30 input) |
+| [docs/dpia-template.md](docs/dpia-template.md) | DPIA template for operators (GDPR Art. 35) |
+| [docs/reviews/](docs/reviews/) | Blue-team reviews and the independent cryptography review |
 
 ## Development
 
@@ -41,7 +45,75 @@ pnpm --filter @herodes/formats test    # storage formats against packages/format
 bun run scripts/generate-format-vectors.ts   # regenerate them (format changes only, with a new version byte)
 ```
 
-## Running the image
+## Configuration
+
+One YAML file (`HERODES_CONFIG`, default `/config/herodes.yaml`), validated against [packages/core/src/config/schema.json](packages/core/src/config/schema.json) at start: anything invalid and the server refuses to start (spec 8.1). `herodes check-config` runs the same checks. Secrets are never in the file, only the names of the environment variables that hold them. A test checks that every key of the schema appears in this table.
+
+| Key | Required | Default | Meaning |
+|---|---|---|---|
+| `publicUrl` | yes | | The neutral public origin, e.g. `https://age.example.org`; no path, no trailing slash; `http` only for loopback. |
+| `timing.tokenFloorMs`, `timing.tokenJitterMs` | no | 150, 50 | Latency floor and jitter of `token` (spec 3.2, DAC 7). |
+| `timing.lookupFloorMs`, `timing.lookupJitterMs` | no | 250, 50 | Latency floor and jitter of `lookup` and `delete`. |
+| `rateLimits.clientPerMinute` | no | 60 | Browser pages per client address (spec 5.1). |
+| `rateLimits.clientApiPerMinute` | no | 1200 | API, metadata, driver callbacks and the status poll, per client address. |
+| `rateLimits.startPer10Minutes` | no | 10 | `start` per client address. |
+| `rateLimits.parPerMinute`, `rateLimits.tokenPerMinute`, `rateLimits.lookupPerMinute` | no | 600 each | Per app (`lookupPerMinute` counts `lookup` and `delete` together). |
+| `rateLimits.codesPerAddressPerHour`, `rateLimits.codesPerClientPerHour` | no | 3, 10 | Code mails per email address and per client address, across every flow and the deletion page. |
+| `derivation.concurrency`, `derivation.queue` | no | 2, 16 | Concurrent Argon2id derivations and waiting ones; beyond that "busy" (spec 4.2). Each running derivation takes 64 MiB. |
+| `tenants.<t>` | yes | | A tenant: one legal entity, `[a-z0-9-]{1,32}`, in URLs as `/t/<t>/`. Nothing is shared between tenants. |
+| `tenants.<t>.operator` | yes | | The operator's name, shown on the hosted pages. |
+| `tenants.<t>.regulation` | yes | | The rule the blocking page names (`{regulation}`, spec 7.2); no default by design. |
+| `tenants.<t>.complaintContact` | yes | | An https URL or mail address for complaints about a result (spec 7.3, GDPR Art. 22). |
+| `tenants.<t>.feedbackUrl` | no | `null` | Link on the blocking page for feedback, or `null`. |
+| `tenants.<t>.secretEnv` | yes | | Environment variable holding the tenant secret (32 bytes, base64url; `generate-secret`). Losing it means everyone verifies again. |
+| `tenants.<t>.signingKeysEnv` | yes | | Environment variable holding the signing key set (`generate-signing-key`), states `next`, `active`, `retired`. |
+| `tenants.<t>.smtp.urlEnv` | yes | | Environment variable holding the SMTP URL for code mails (`smtps://`, or `smtp://` with STARTTLS). |
+| `tenants.<t>.smtp.from` | yes | | Sender address of the code mails. |
+| `tenants.<t>.reverifyDays` | no | `null` | Days after which a confirmation must be repeated, or `null` (off). |
+| `tenants.<t>.inactivityDays` | no | 730 | A confirmation unused this long expires; `null` with `reverifyDays: null` means 3650 days (spec 4.3). |
+| `tenants.<t>.paidBlockDays` | no | `null` | After a `not_adult`, paid methods stay blocked this many days instead of the 24 hours of free ones, or `null` (spec 5.3). |
+| `tenants.<t>.drivers.<driver>` | yes | | Driver configuration (`eudi`, `yoti`, `didit`, `mock`; see below). A driver without configuration is not loaded. |
+| `tenants.<t>.drivers.<driver>.costCap.perDay`, `.costCap.perMonth` | for paid drivers | | Paid sessions per UTC day and month; required for every driver with paid methods (spec 5.4). |
+| `tenants.<t>.apps.<a>` | yes | | An app of the tenant, `[a-z0-9-]{1,32}`. |
+| `tenants.<t>.apps.<a>.product` | yes | | Product name on the hosted pages. |
+| `tenants.<t>.apps.<a>.maliciousCompliance` | yes | | Blocking page variant (spec 7.2): `true` for the adult-only-because-of-the-rules text. |
+| `tenants.<t>.apps.<a>.rememberConfirmations` | no | `true` | `false`: no confirmation is stored or used for this app; the person verifies every time (AGCOM 96/25). Blocks still apply. |
+| `tenants.<t>.apps.<a>.keys[].kid`, `.keys[].jwk` | yes | | The app's public ES256 keys (`dac-client generate-app-key`), 1 to 8; a private part is refused. The `jwk` holds `kty` (`EC`), `crv` (`P-256`), `x`, `y`. |
+| `tenants.<t>.apps.<a>.returnUris` | yes | | Registered return URIs, exact match, https (http only on loopback), at most 512 characters. |
+| `tenants.<t>.apps.<a>.defaultProfile` | yes | | Profile used when a request names none. |
+| `tenants.<t>.apps.<a>.profiles.<p>.methods` | yes | | Methods in display order (`driver:method`). |
+| `tenants.<t>.apps.<a>.profiles.<p>.fallback` | no | none | Methods under "Other ways to confirm your age"; the switches below do not apply to them. |
+| `tenants.<t>.apps.<a>.profiles.<p>.euCertifiedOnly` | no | `false` | Refuse to start unless every method is EU-certified and `verified` (spec 6.2). |
+| `tenants.<t>.apps.<a>.profiles.<p>.zkpOnly` | no | `false` | Refuse to start unless every method is a zero-knowledge proof. No method qualifies in v0.1.0. |
+| `tenants.<t>.apps.<a>.profiles.<p>.doubleBlindOnly` | no | `false` | Refuse to start unless every method is double-blind (France, Italy). |
+
+Environment variables of the server itself:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `HERODES_CONFIG` | `/config/herodes.yaml` | The configuration file. |
+| `HERODES_MONGO_URL`, `HERODES_REDIS_URL` | none, required | MongoDB 8 and Redis 8 (without persistence). |
+| `HERODES_PORT` | 8080 | Listening port. |
+| `HERODES_TRUST_PROXY` | `false` | `true` behind exactly one reverse proxy: rate limits count the right-most `X-Forwarded-For` entry. |
+| `HERODES_ENABLE_MOCK_DRIVER` | `false` | Registers the mock driver, which confirms anyone. Never in production. |
+| `HERODES_VERSION` | the image's `/app/VERSION` | Overrides the version string. |
+
+### Example profiles (spec 6.2)
+
+```yaml
+profiles:
+  # Free national solutions first; commercial fallback until the EU KIDS Act applies.
+  eu:
+    euCertifiedOnly: true
+    methods: [eudi:av-app, eudi:wallet]
+    fallback: [yoti:digital-id, didit:id-document]
+  commercial-only:
+    methods: [yoti:digital-id, didit:id-document, yoti:age-estimation]
+```
+
+**Once the KIDS Act applies** with Art. 28(3) as proposed ("Any age assurance measure shall be zero knowledge proof"), set `zkpOnly: true` on `eu` and remove its `fallback`. In v0.1.0 no method is a zero-knowledge proof (spec 14), so such a profile refuses to start until a release adds the zero-knowledge route; people without a method then see the page with the complaint contact (spec 5.5). `declared` never belongs in an EU profile; `estimated` (age estimation) is transitional for EU use at most. A commercial method enters `eu` `methods` only once its attestation is certified under the EU Age Verification Scheme.
+
+## Running locally
 
 Every merge to `master` publishes `ghcr.io/symphonic-navigator/herodes:master`, signed with cosign; version tags publish `:prerelease`, and `vX.Y.Z` tags also `:latest`. `version.txt` holds the next version.
 
@@ -87,7 +159,7 @@ drivers:
     pollMs: 2000                        # optional, 100 to 10000
 ```
 
-The wallet page shows a QR code first on a desktop and "Open wallet" first on a phone, the other always below. Each attempt opens two sidecar transactions: the QR code's, which Herodes polls, and the same-device one, which the wallet answers by returning to `/t/<tenant>/drivers/eudi/return` and which Herodes reads only with the sidecar's `response_code` and only in the browser whose flow waits on that attempt (the flow cookie names it; the return URL carries no handle of ours, S4). Issuer trust is the sidecar's job: Herodes never sends an `issuer_chain` (the sidecar would trust that instead of its trust sources) and treats any answer from a sidecar in always-accept mode as `failed`. The sidecar needs these settings (`SIDECAR_SETTINGS` in [packages/driver-eudi/src/trust.ts](packages/driver-eudi/src/trust.ts)): `VERIFIER_ALWAYSACCEPTWALLETRESPONSE=false`, `VERIFIER_RESPONSE_MODE=DirectPost`, `VERIFIER_MDOC_REDIRECTURICLIENTIDINDEVICEAUTHHANDOVER=true`, `VERIFIER_MAXAGE=PT30M`, `VERIFIER_PRESENTATIONS_CLEANUP_MAXAGE=PT30M`, `LOGGING_LEVEL_ROOT=ERROR`, plus its public URL, access certificate and trust validator (`VERIFIER_TRUSTVALIDATOR_SERVICEURL`, pointed at the EU AV trusted list): **without a trust validator the sidecar trusts every issuer.** The Komodo stack of milestone 11 wires this up. Open attempts live in the server's memory, like rate limits: run one instance. CI tests against a recorded mock of the sidecar; the manual workflow `conformance-eudi.yml` checks the recording against the real image.
+The wallet page shows a QR code first on a desktop and "Open wallet" first on a phone, the other always below. Each attempt opens two sidecar transactions: the QR code's, which Herodes polls, and the same-device one, which the wallet answers by returning to `/t/<tenant>/drivers/eudi/return` and which Herodes reads only with the sidecar's `response_code` and only in the browser whose flow waits on that attempt (the flow cookie names it; the return URL carries no handle of ours, S4). Issuer trust is the sidecar's job: Herodes never sends an `issuer_chain` (the sidecar would trust that instead of its trust sources) and treats any answer from a sidecar in always-accept mode as `failed`. The sidecar needs these settings (`SIDECAR_SETTINGS` in [packages/driver-eudi/src/trust.ts](packages/driver-eudi/src/trust.ts)): `VERIFIER_ALWAYSACCEPTWALLETRESPONSE=false`, `VERIFIER_RESPONSE_MODE=DirectPost`, `VERIFIER_MDOC_REDIRECTURICLIENTIDINDEVICEAUTHHANDOVER=true`, `VERIFIER_MAXAGE=PT30M`, `VERIFIER_PRESENTATIONS_CLEANUP_MAXAGE=PT30M`, `LOGGING_LEVEL_ROOT=ERROR`, plus its public URL, access certificate and trust validator (`VERIFIER_TRUSTVALIDATOR_SERVICEURL`, pointed at the EU AV trusted list): **without a trust validator the sidecar trusts every issuer.** The Komodo stack's `compose.eudi.yaml` wires this up ([docs/deployment.md](docs/deployment.md)). Open attempts live in the server's memory, like rate limits: run one instance. CI tests against a recorded mock of the sidecar; the manual workflow `conformance-eudi.yml` checks the recording against the real image.
 
 ### The commercial drivers `yoti` and `didit` (spec 6.5)
 
@@ -126,13 +198,46 @@ drivers:
 
 **What is verified so far:** no sandbox account existed when these drivers were built, so CI tests them against provider mocks written from the providers' public API reference ([docs/findings/yoti-didit.md](docs/findings/yoti-didit.md)), not recordings. In particular the shape of Didit's workflow object (template name and threshold) is not documented and is a guess; if it is wrong, the server refuses to start with `didit` rather than accept a workflow it cannot check. Before relying on either driver, add the sandbox keys as repository secrets and run the manual workflow `sandbox-commercial.yml` (secrets listed in its header): it runs both drivers against the real sandboxes (sessions, results, Didit's workflow check and session deletion) and uploads what the providers answered, so the fixtures can be replaced by recordings. It cannot receive webhooks, so the webhook signatures are first checked against real providers on a staging server; until then the browser's return and the poll carry the result even if a signature check were wrong.
 
-Verify an image signature:
+## Images and releases
+
+`version.txt` holds the next release's version. Images are built by GitHub Actions, pushed to `ghcr.io/symphonic-navigator/herodes` and signed with cosign (keyless).
+
+| Event | Pushed | Tags |
+|---|---|---|
+| Pull request | built, not pushed | none |
+| Push to `master` | yes | `master`, `sha-<commit>` |
+| Tag `vX.Y.Z` | yes | `X.Y.Z`, `X.Y`, `X`, `sha-<commit>`, `latest`, `prerelease` |
+| Tag `vX.Y.Z-pre.N` | yes | `X.Y.Z-pre.N`, `sha-<commit>`, `prerelease` |
+
+`:latest` moves only on a release tag. Verify an image:
 
 ```sh
-cosign verify ghcr.io/symphonic-navigator/herodes:master \
-  --certificate-identity-regexp '^https://github.com/symphonic-navigator/herodes/' \
+cosign verify ghcr.io/symphonic-navigator/herodes:latest \
+  --certificate-identity-regexp '^https://github.com/symphonic-navigator/herodes/\.github/workflows/docker\.yml@' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
+
+The running version is at `/api/version`; the hosted pages never show it.
+
+## Deploy with Komodo
+
+`deploy/komodo/` holds the stack, the same files for staging and production, which differ only in the stack's Environment:
+
+| File | What it adds |
+|---|---|
+| `compose.yaml` | `herodes`, MongoDB, Redis (no persistence), behind the shared Traefik with access logs, tracing and metrics off for this host; databases on an internal network |
+| `compose.eudi.yaml` | The verifier sidecar (only `/wallet/` public, its API internal) and the trust validator with the EU AV trusted list; for the `eudi` driver |
+| `compose.wildcard.yaml` | A wildcard certificate, so Certificate Transparency logs do not name the host |
+
+Production follows `:latest`, staging `:prerelease`. Every step, the Environment and the host directories are in [docs/deployment.md](docs/deployment.md). CI renders every combination of the files and runs `compose.yaml` with the mock driver (`deploy/komodo/smoke-test.sh`).
+
+## Known gaps in 0.1.0
+
+- **No zero-knowledge proofs** (Chris's decision, spec 14): the `eudi` methods use plain mdoc through the official verifier. The proposed KIDS Act Art. 28(3) would require ZKP; the route follows once an official verifier supports it.
+- **`yoti` and `didit` are verified only against provider mocks** written from the public documentation; run `sandbox-commercial.yml` with sandbox keys and check the webhooks on staging before production use. Didit's workflow check rests on an undocumented object shape and fails closed if it is wrong.
+- **The `eudi` sidecars were never started from the build environment** (its network cannot pull their images or reach the trusted lists); run `conformance-eudi.yml` and one real presentation with the EU app on staging before production use.
+- **Failed age estimation does not block** (`failed`, not a 24-hour block); open for Chris's decision.
+- Argon2id parameters are measured on a laptop and a 1-vCPU container, not yet on the production host (`herodes bench-kdf`, spec 4.2).
 
 ## Licenses
 
