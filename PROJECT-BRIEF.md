@@ -1,6 +1,6 @@
 # Herodes — Project Brief
 
-Status: draft v0.5, 2026-12-06, awaiting Chris's review
+Status: draft v0.6, 2026-12-06, awaiting Chris's review
 Audience: a Claude Code session that will brainstorm the remaining details, write the spec and plan, and build test-first.
 
 ## 1. What this is
@@ -51,7 +51,7 @@ Chris also sees a chance that the contract between apps and Herodes becomes a de
    - **Herodes confirms it:** it asks for the email address and sends a one-time code.
    - **The app vouches for it:** the signed request carries an identifier the app has already established, and Herodes asks nothing. This covers apps whose users sign in with Google or another OAuth provider (the provider has confirmed the email) and apps that confirm emails themselves.
 3. Already confirmed for this tenant: straight back to the app with a signed answer.
-4. Otherwise Herodes shows the methods allowed for this app in the person's region. The person picks one.
+4. Otherwise Herodes shows the methods of the profile the app named (3.5). The person picks one.
 5. Herodes hands over to the proof source: a QR code or deep link for a wallet, a redirect to the hosted flow for Yoti or Didit. The person never returns to the app in between; the proof source returns them to Herodes, and reports the result to Herodes server to server.
 6. Herodes stores the result and redirects to the app's return URL with a signed answer.
 7. The app can ask again later, server to server, whether an email address is confirmed.
@@ -62,15 +62,19 @@ The app therefore knows exactly two URLs: Herodes' start address and its own ret
 
 One collection, one record shape for both outcomes, so that the existence of a record reveals nothing:
 
-- Lookup id and content key are both derived from one Argon2id run over the normalised email address plus a per-tenant server secret that lives outside the database.
+- Lookup id and content key are both derived from one Argon2id run over the typed identifier (see below; for email, the normalised address) plus a per-tenant server secret that lives outside the database.
 - Content, encrypted with that key:
-  - confirmed: threshold passed (18), when, method and provider, policy version
+  - confirmed: threshold passed (18), when, method, provider and assurance label, profile used
   - not confirmed: blocked until (timestamp), and optionally "paid methods blocked until"
 - Blocks expire and delete themselves (TTL).
 
 Decided by Chris after discussion: derive from email plus server secret with a slow KDF rather than a plain hash, and make both outcomes look identical in the database. Why: if database and secret both leak, address lists can only be tried slowly, and a record's existence no longer tells an adult from a rejected attempt. Price: 50 to 100 ms and some memory per lookup, which the IP rate limit already bounds.
 
 Email normalisation is fixed and boring: trim, lower-case, nothing else. No provider-specific tricks.
+
+Rotating a tenant's server secret makes all its records unfindable. Document this as "everyone verifies again"; do not build migration for it in v1.
+
+**Hard constraint:** everything at rest is encrypted. Server secrets and signing keys come from the environment or mounted secrets, never from the database or the repository.
 
 **Identifiers are typed.** Decided by Chris: Herodes must fit behind whatever sign-up and sign-in an app already offers, so that existing services can adopt it without changing how people create accounts. His two reference cases are real sign-in pages: one offers email code, Google, GitHub, passkey and password or sign-in token; the other email with password, and Google. Where the app has already established who the person is, the email-code step falls away. Three identifier types:
 
@@ -94,10 +98,6 @@ The reference client supports two moments, because adopters have existing users:
 
 In both cases the order is: the app signs the person in or collects the sign-up, then calls Herodes with the identifier it now vouches for.
 
-Rotating a tenant's server secret makes all its records unfindable. Document this as "everyone verifies again"; do not build migration for it in v1.
-
-**Hard constraint:** everything at rest is encrypted. Server secrets and signing keys come from the environment or mounted secrets, never from the database or the repository.
-
 ### 3.3 What the app gets
 
 Only `confirmed` or `not_confirmed`, plus the echoed state and a timestamp, signed. No reason, no method, no threshold. Decided by Chris: no app should ever know that a child is behind an address.
@@ -119,19 +119,19 @@ Also per tenant, off by default: **re-verification period** for confirmed record
 
 Deletion on request: a person enters their email, confirms by code, the record is removed. For provider-subject identifiers the request comes through the app, signed, since Herodes cannot confirm such an identifier itself.
 
-### 3.5 Regions and methods
+### 3.5 Profiles and methods
 
-Each app has a policy: region → allowed methods, and what happens where nothing is required (self-declaration or no gate). The policy names method and provider, not just provider, because some jurisdictions accept only certain methods of the same provider.
+**Herodes does no geolocation.** Decided by Chris: whether a visitor is sent to Herodes at all, and under which rules, is the calling app's business; the simplest way for an operator is to geo-gate the invocation on their side. That is out of scope here. Why: it keeps Herodes small, keeps location data out of it, and every operator already has their own idea of where they must gate.
 
-Every method carries an **assurance label** (`declared`, `estimated`, `verified`): self-declaration is `declared`, facial age estimation `estimated`, wallet and document checks `verified`. The label is descriptive only. It is stored with the record and shown in the documentation, so an operator can see what kind of proof stands behind a confirmation and re-verify by label if a jurisdiction stops accepting one. Policies stay explicit lists of methods per region; there is no "minimum level" mechanism. Decided after Chris asked what the lower levels are good for: for the strict EU cases only `verified` counts, so the lower labels matter only in regions where the operator chooses a lighter gate, and an explicit list says that more plainly than a threshold.
+What Herodes offers instead: each app has one or more named **profiles**, each an explicit list of allowed methods. The signed request names the profile (default if omitted). An operator who needs different rules for different places defines a profile per place and picks one when calling. A profile names method and provider, not just provider, because some jurisdictions accept only certain methods of the same provider.
+
+Every method carries an **assurance label** (`declared`, `estimated`, `verified`): self-declaration is `declared`, facial age estimation `estimated`, wallet and document checks `verified`. The label is descriptive only. It is stored with the record and shown in the documentation, so an operator can see what kind of proof stands behind a confirmation and re-verify by label if a jurisdiction stops accepting one. Profiles stay explicit lists of methods; there is no "minimum level" mechanism. Decided after Chris asked what the lower levels are good for: for the strict EU cases only `verified` counts, so the lower labels matter only in regions where the operator chooses a lighter gate, and an explicit list says that more plainly than a threshold.
 
 **Drivers are switched on per tenant and per app.** A driver without configuration is not loaded; an operator can run with a single driver. Which methods of an enabled driver are offered is again configuration.
 
 A possible later driver with the `declared` label is the age range some sign-in providers expose (Google's People API has one); not part of v1.
 
-Chris's intended default for his own apps: EU → wallet and EU age verification app, commercial provider as the alternative; selected non-EU jurisdictions → commercial provider or blocked, per app; rest of the world → self-declaration.
-
-Region comes from the IP address using a local database; no third-party lookup calls. Soft constraint: if a suitable free database's licence is awkward, stop and ask.
+Example profiles to ship in the documentation, matching what Chris intends for his own apps: `eu` (wallet and EU age verification app, a commercial provider as the alternative) and `commercial-only` (for places where only a commercial provider applies). Which visitor gets which profile, or none, is decided by the app.
 
 ### 3.6 The reference client and the two blocking pages
 
@@ -163,7 +163,7 @@ TypeScript monorepo, pnpm workspaces. Suggested layout; the builder may adjust n
 ```
 spec/                 the contract: versioned document, JSON schemas, test vectors   (MIT)
 packages/client/      reference client for apps, incl. the blocking page             (MIT)
-packages/core/        flow, storage, policy, rate limiting, cost cap                 (AGPL-3.0-or-later)
+packages/core/        flow, storage, profiles, rate limiting, cost cap               (AGPL-3.0-or-later)
 packages/driver-eudi/         wallet + EU age verification app                       (AGPL)
 packages/driver-yoti/                                                                (AGPL)
 packages/driver-didit/                                                               (AGPL)
@@ -193,7 +193,6 @@ Soft (stop and ask if one makes a fix many times bigger):
 
 - Everything in TypeScript, apart from the wallet sidecar.
 - No admin UI.
-- Local IP database.
 
 ## 7. Verify before building on it
 
@@ -216,8 +215,7 @@ This brief was written from a strategy conversation. These points were **not** c
 ## 9. Open for the brainstorm
 
 1. A neutral name for the contract itself, if it is to be adopted by others (the service stays Herodes).
-2. Exact answer format and lifetime of the signed answer; whether the server-to-server lookup takes the email or a value derived by the client.
+2. Exact answer format and lifetime of the signed answer; whether the server-to-server lookup takes the identifier or a value derived by the client.
 3. Wallet flow on one device versus two (QR code on desktop, deep link on phone).
 4. Copy for the two blocking pages and for the hosted pages.
-5. Which non-EU jurisdictions get which treatment in the default policy shipped as an example.
-6. Cost-cap defaults.
+5. Cost-cap defaults.
