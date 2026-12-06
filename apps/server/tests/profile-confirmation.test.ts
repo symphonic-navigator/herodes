@@ -12,8 +12,10 @@ let h: Harness;
 beforeAll(async () => {
   h = await startHarness({
     edit: (config) => {
-      const shop = (config as any).tenants.acme.apps.shop;
-      shop.profiles.strict = { euCertifiedOnly: true, methods: ['mock:zkp'] };
+      const c = config as {
+        tenants: { acme: { apps: { shop: { profiles: Record<string, unknown> } } } };
+      };
+      c.tenants.acme.apps.shop.profiles.strict = { euCertifiedOnly: true, methods: ['mock:zkp'] };
     },
   });
 });
@@ -22,7 +24,10 @@ afterAll(async () => {
 });
 
 /** Opens a flow for a vouched subject and tells whether it ended at once (confirmed) or showed methods. */
-async function firstStep(subject: string, profile: string): Promise<'confirmed' | 'methods' | 'other'> {
+async function firstStep(
+  subject: string,
+  profile: string,
+): Promise<'confirmed' | 'methods' | 'other'> {
   const run = await startFlow(h, { subject, profile });
   const res = await run.b.post('/t/acme/f/continue');
   if (res.status === 303) return 'confirmed';

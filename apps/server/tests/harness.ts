@@ -80,6 +80,7 @@ export async function baseConfig(): Promise<Json> {
         operator: 'Acme Ltd',
         regulation: 'EU rules on protecting minors online',
         complaintContact: 'https://acme.example/contact',
+        privacyUrl: 'https://acme.example/privacy',
         feedbackUrl: null,
         secretEnv: 'HERODES_ACME_SECRET',
         signingKeysEnv: 'HERODES_ACME_SIGNING_KEYS',

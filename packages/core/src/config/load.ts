@@ -188,6 +188,8 @@ export function loadConfig(yamlText: string, env: Env, drivers: DriverRegistry):
       operator: t.operator as string,
       regulation: t.regulation as string,
       complaintContact: t.complaintContact as string,
+      privacyUrl: t.privacyUrl as string,
+      imprintUrl: (t.imprintUrl as string | null | undefined) ?? null,
       feedbackUrl: t.feedbackUrl ?? null,
       secretEnv: t.secretEnv as string,
       signingKeysEnv: t.signingKeysEnv as string,

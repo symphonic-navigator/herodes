@@ -335,6 +335,8 @@ tenants:
     operator: Acme Ltd
     regulation: "EU rules on protecting minors online: the Digital Services Act and the proposed EU KIDS Act, which explicitly covers small providers"
     complaintContact: https://acme.example/contact
+    privacyUrl: https://acme.example/privacy      # required, linked from every hosted page (GDPR Art. 13)
+    imprintUrl: https://acme.example/imprint      # optional
     feedbackUrl: null
     secretEnv: HERODES_ACME_SECRET
     signingKeysEnv: HERODES_ACME_SIGNING_KEYS

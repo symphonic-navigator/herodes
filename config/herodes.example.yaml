@@ -25,6 +25,8 @@ tenants:
     operator: Demo Operator
     regulation: "EU rules on protecting minors online: the Digital Services Act and the proposed EU KIDS Act, which explicitly covers small providers"
     complaintContact: https://operator.example/contact
+    privacyUrl: https://operator.example/privacy # your privacy notice (GDPR Art. 13), linked from every page
+    imprintUrl: null # your imprint, if the law where you operate asks for one
     feedbackUrl: null
     secretEnv: HERODES_DEMO_SECRET
     signingKeysEnv: HERODES_DEMO_SIGNING_KEYS

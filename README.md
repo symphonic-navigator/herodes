@@ -64,6 +64,8 @@ One YAML file (`HERODES_CONFIG`, default `/config/herodes.yaml`), validated agai
 | `tenants.<t>.operator` | yes | | The operator's name, shown on the hosted pages. |
 | `tenants.<t>.regulation` | yes | | The rule the blocking page names (`{regulation}`, spec 7.2); no default by design. |
 | `tenants.<t>.complaintContact` | yes | | An https URL or mail address for complaints about a result (spec 7.3, GDPR Art. 22). |
+| `tenants.<t>.privacyUrl` | yes | | The operator's privacy notice (https), linked from the footer of every hosted page (GDPR Art. 13); [processing.md](docs/processing.md) lists what it must say. |
+| `tenants.<t>.imprintUrl` | no | `null` | The operator's imprint (https), linked from the footer when set. Austrian and German operators need one. |
 | `tenants.<t>.feedbackUrl` | no | `null` | Link on the blocking page for feedback, or `null`. |
 | `tenants.<t>.secretEnv` | yes | | Environment variable holding the tenant secret (32 bytes, base64url; `generate-secret`). Losing it means everyone verifies again. |
 | `tenants.<t>.signingKeysEnv` | yes | | Environment variable holding the signing key set (`generate-signing-key`), states `next`, `active`, `retired`. |

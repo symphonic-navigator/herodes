@@ -141,6 +141,9 @@ export interface PageContext {
   operator: string;
   regulation: string;
   complaintContact: string;
+  /** Linked from the footer of every page (GDPR Art. 13). */
+  privacyUrl: string;
+  imprintUrl: string | null;
   feedbackUrl: string | null;
   product: string | null;
   variant: BlockingVariant;
@@ -240,6 +243,8 @@ export function pageContext(
     operator: c.operator,
     regulation: c.regulation,
     complaintContact: c.complaintContact,
+    privacyUrl: c.privacyUrl,
+    imprintUrl: c.imprintUrl,
     feedbackUrl: c.feedbackUrl,
     product: app?.config.product ?? null,
     variant,

@@ -46,6 +46,10 @@ export interface TenantConfig {
   operator: string;
   regulation: string;
   complaintContact: string;
+  /** The privacy notice, linked from every hosted page (GDPR Art. 13). */
+  privacyUrl: string;
+  /** The operator's imprint, linked from every hosted page when set. */
+  imprintUrl: string | null;
   feedbackUrl: string | null;
   secretEnv: string;
   signingKeysEnv: string;
