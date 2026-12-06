@@ -32,13 +32,13 @@ export interface AppConfig {
   profiles: Record<string, ProfileConfig>;
 }
 
-export interface CostCap {
+export interface CostCapConfig {
   perDay: number;
   perMonth: number;
 }
 
 export interface DriverConfig {
-  costCap?: CostCap;
+  costCap?: CostCapConfig;
   [key: string]: unknown;
 }
 
@@ -70,9 +70,30 @@ export interface TimingConfig {
   lookupJitterMs: number;
 }
 
+/** Spec 5.1 and DAC 8. Each is a count per window; the defaults are the spec's table. */
+export interface RateLimitConfig {
+  /** Per client address, every browser endpoint, per minute. */
+  clientPerMinute: number;
+  /** Per client address, the server-to-server DAC endpoints, per minute. */
+  clientApiPerMinute: number;
+  /** Per client address, `start`, per 10 minutes. */
+  startPer10Minutes: number;
+  /** Per app, `par`, per minute. */
+  parPerMinute: number;
+  /** Per app, `token`, per minute. */
+  tokenPerMinute: number;
+  /** Per app, `lookup` and `delete` together, per minute. */
+  lookupPerMinute: number;
+  /** Per email address, codes sent across all flows and deletions, per hour (S1). */
+  codesPerAddressPerHour: number;
+  /** Per client address, codes sent, per hour. */
+  codesPerClientPerHour: number;
+}
+
 export interface HerodesConfig {
   publicUrl: string;
   timing: TimingConfig;
+  rateLimits: RateLimitConfig;
   derivation: { concurrency: number; queue: number };
   tenants: Record<string, TenantConfig>;
 }

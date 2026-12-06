@@ -12,7 +12,7 @@ import { FlowError, flowHandle, openFlow, sealFlow, toBase64Url } from '@herodes
 import type { Redis } from 'ioredis';
 import type { Tenant } from './tenant.js';
 
-export type SealedKind = 'par' | 'code' | 'flow';
+export type SealedKind = 'par' | 'code' | 'flow' | 'del';
 
 const HANDLE = /^[A-Za-z0-9_-]{43}$/;
 

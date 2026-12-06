@@ -7,6 +7,7 @@ import type { FlowView, PageName } from '@herodes/core';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Blocking } from './blocking.js';
 import { COPY } from './copy.js';
+import { DeleteCodePage, Deleted, DeleteEmailPage } from './delete.js';
 import { CodePage, EmailPage } from './email.js';
 import {
   Busy,
@@ -15,6 +16,7 @@ import {
   InvalidLink,
   NoMethod,
   NotConfirmed,
+  SlowDown,
   Timeout,
   Waiting,
 } from './ends.js';
@@ -51,6 +53,10 @@ const TITLES: Record<PageName, string> = {
   failed: COPY.failed.title,
   timeout: COPY.timeout.title,
   invalid_link: COPY.invalidLink.title,
+  slow_down: COPY.slowDown.title,
+  delete_email: COPY.delete.title,
+  delete_code: COPY.code.title,
+  deleted: COPY.delete.doneTitle,
 };
 
 function Body({ view }: { view: PageView }) {
@@ -115,6 +121,20 @@ function Body({ view }: { view: PageView }) {
       return <Timeout ctx={ctx} product={product} />;
     case 'invalid_link':
       return <InvalidLink ctx={ctx} />;
+    case 'slow_down':
+      return <SlowDown />;
+    case 'delete_email':
+      return <DeleteEmailPage ctx={ctx} {...(view.notice ? { notice: view.notice } : {})} />;
+    case 'delete_code':
+      return (
+        <DeleteCodePage
+          ctx={ctx}
+          email={view.email ?? ''}
+          {...(view.notice ? { notice: view.notice } : {})}
+        />
+      );
+    case 'deleted':
+      return <Deleted />;
   }
 }
 
@@ -160,5 +180,6 @@ export function pageHeaders(
 export function pageStatus(page: PageName): number {
   if (page === 'invalid_link') return 400;
   if (page === 'busy') return 503;
+  if (page === 'slow_down') return 429;
   return 200;
 }

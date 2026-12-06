@@ -435,6 +435,8 @@ Mock methods: `mock:pass`, `mock:fail` (not adult), `mock:error` (failed), `mock
 
 ## Milestone 8 — Conformance suite and example app
 
+> Note from milestone 7: rate limits answer `429 {"error":"slow_down"}`; the harness lifts every limit (`rateLimits` in `baseConfig`) because its fake clock never leaves one window, so a conformance run against the harness needs no extra setup, but one against a real server with defaults must stay under 60 browser requests per minute per client address and 10 `start`s per 10 minutes. The CLI lives in `apps/server/src/cli.ts`; `herodes stats` and `herodes delete` need `HERODES_MONGO_URL` (and the configuration for `delete`).
+
 ### Task 8.1: `@herodes/dac-conformance` (MIT)
 
 **Files:** `packages/dac-conformance/src/{index,service,client,timing}.ts`, bin `dac-conformance`; Test `apps/server/tests/conformance.test.ts` (runs the suite against the harness).

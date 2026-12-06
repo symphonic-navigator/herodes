@@ -58,6 +58,8 @@ Shown above the field on the email or code page:
 - This code has expired. Send a new one.
 - Too many wrong tries. Send a new code.
 - We have sent you enough codes for this check. Go back and try again later. *(all codes used, none pending)*
+- We have sent you enough codes for now. Please try again later. *(deletion page: all codes of this deletion used; it has no Back link)*
+- We can't send more codes right now. Please try again in an hour. *(the per-address or per-client code limit of spec 5.1, across all checks and deletions; one notice for both, so it does not say which)*
 
 ### Code mail
 Plain text, from the tenant's SMTP sender; no links, no tracking (spec 5.2).
@@ -122,6 +124,11 @@ Please try again tomorrow. If this keeps happening, contact {operator}: {complai
 **Too many people at once.**
 Please try again in a minute.
 
+### Too many requests (rate limit, spec 5.1)
+**Too many requests.**
+Please wait a few minutes and try again.
+*(HTTP 429; a static page with no link and no detail)*
+
 ### Link no longer valid
 **This link has expired.**
 Go back to {product} and start again.
@@ -145,5 +152,19 @@ Nothing was saved. [Try again] or [choose another method] · [Back to {product}]
 
 ### Delete my record
 **Delete your age confirmation**
-Enter your email address and confirm with a code. We'll delete what we stored about it. If you use {product} again, you'll need to confirm your age again.
-[Send code] → **Deleted.**
+Enter your email address and confirm with a code. We'll delete what we stored about it. If you come back, you'll need to confirm your age again.
+[Send code] → *(Code page as above, button [Delete])* → **Deleted.**
+*(The page is per tenant and outside any flow, so it names no {product}: milestone 7 changed "If you use {product} again" to "If you come back". "Deleted." shows whether or not anything was stored.)*
+
+### Deletion code mail
+Subject: Your code to delete your age confirmation
+
+    Your code to delete your age confirmation with {operator} is:
+
+        {code}
+
+    It is valid for 10 minutes.
+
+    If you did not ask for this code, you can ignore this mail. Nothing will be deleted.
+
+    {operator}

@@ -12,7 +12,7 @@ import { normaliseSubject } from '@herodes/dac-client';
 
 export const EMAIL_CODE_SECONDS = 10 * 60;
 export const EMAIL_CODE_ATTEMPTS = 5;
-/** Codes one flow may send. The per-address limit across flows is spec 5.1 (milestone 7). */
+/** Codes one flow (or one deletion) may send. The per-address limit across them is spec 5.1 (`codeAllowed`). */
 export const EMAIL_SENDS_PER_FLOW = 3;
 
 /** Sends one plain-text mail. Implementations never log the address or the text. */
@@ -88,6 +88,25 @@ export function codeMail(
       'It is valid for 10 minutes.',
       '',
       `If you did not ask for this code, you can ignore this mail.`,
+      '',
+      `${operator}`,
+      '',
+    ].join('\n'),
+  };
+}
+
+/** The mail for the deletion page (docs/copy.md, "Deletion code mail"). */
+export function deleteMail(operator: string, code: string): { subject: string; text: string } {
+  return {
+    subject: 'Your code to delete your age confirmation',
+    text: [
+      `Your code to delete your age confirmation with ${operator} is:`,
+      '',
+      `    ${code}`,
+      '',
+      'It is valid for 10 minutes.',
+      '',
+      'If you did not ask for this code, you can ignore this mail. Nothing will be deleted.',
       '',
       `${operator}`,
       '',

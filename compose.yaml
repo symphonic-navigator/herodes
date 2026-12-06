@@ -21,6 +21,9 @@ services:
       HERODES_REDIS_URL: redis://redis:6379
       # The example configuration uses only the mock driver, which confirms anyone.
       HERODES_ENABLE_MOCK_DRIVER: "true"
+      # Behind a reverse proxy (Traefik in the Komodo stack) set this to "true" so rate
+      # limits see the client address; here the port is bound to 127.0.0.1 without one.
+      HERODES_TRUST_PROXY: "false"
       HERODES_DEMO_SECRET: ${HERODES_DEMO_SECRET:?set HERODES_DEMO_SECRET in .env}
       HERODES_DEMO_SIGNING_KEYS: ${HERODES_DEMO_SIGNING_KEYS:?set HERODES_DEMO_SIGNING_KEYS in .env}
       HERODES_DEMO_SMTP_URL: ${HERODES_DEMO_SMTP_URL:-smtp://mailpit:1025?requireTLS=false}

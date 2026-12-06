@@ -162,14 +162,23 @@ Rotating a tenant secret makes every record of that tenant unfindable: everyone 
 
 All counters in Redis with TTLs. Client addresses and identifiers reach Redis only as HMACs under a random key that lives in process memory and rotates daily (afuera's rule).
 
-| Key | Default |
-|---|---|
-| per client address, all public endpoints | 60 / minute |
-| per client address, `start` | 10 / 10 minutes |
-| per app, `par` | 600 / minute |
-| per app, `lookup` (S2) | 600 / minute, counted per day in statistics |
-| per address, code sending (M5, S1) | 3 / hour |
-| per client address, code sending | 10 / hour |
+| Key | Default | Configuration key |
+|---|---|---|
+| per client address, all public endpoints (the browser pages: `start`, the flow pages, the deletion page) | 60 / minute | `clientPerMinute` |
+| per client address, server-to-server (DAC API, metadata, JWKS, driver callbacks, the waiting page's status poll) | 1200 / minute | `clientApiPerMinute` |
+| per client address, `start` | 10 / 10 minutes | `startPer10Minutes` |
+| per app, `par` | 600 / minute | `parPerMinute` |
+| per app, `token` | 600 / minute | `tokenPerMinute` |
+| per app, `lookup` and `delete` together (S2) | 600 / minute, lookups counted per day in statistics | `lookupPerMinute` |
+| per address, code sending (M5, S1) | 3 / hour | `codesPerAddressPerHour` |
+| per client address, code sending | 10 / hour | `codesPerClientPerHour` |
+
+Milestone 7 added the rows for the API (DAC 8 asks for limits on every endpoint per app and per client address): an app's server sends all its requests from few addresses, so the browser row (60 / minute) cannot apply to it; driver callbacks and the waiting page's poll (every 2 seconds) count there too. Windows are fixed and aligned to UTC (minute, 10 minutes, hour); a hit over the limit still counts. Every limit is configuration (`rateLimits`, section 8.1) with this table as defaults.
+
+- Over a limit, the API answers `429 {"error":"slow_down"}` (DAC 5.1) and a browser gets a static page (HTTP 429, "Too many requests.", no link, no detail). Per-app limits are counted after the app's signature is verified, so they name the app the message proves.
+- The code limits are one counter per address and one per client address for every flow and the deletion page together, checked before the mail is sent and after the flow's own limit (3 codes per flow). Over either, the page shows one notice ("We can't send more codes right now"), so it does not tell which limit, or whether others asked for codes to that address.
+- The client address is the socket's, or with `HERODES_TRUST_PROXY=true` (behind a reverse proxy only) the right-most `X-Forwarded-For` entry, the one the proxy added. It is used only as a counter key, under the HMAC above: IPv4 as is (IPv4-mapped IPv6 too), IPv6 by its /64, because one host usually holds a whole /64. With more than one proxy in front (a CDN before Traefik), the right-most entry is the inner proxy's view of the outer one, and all clients share one counter: v1 assumes exactly one proxy.
+- The HMAC key lives in the memory of one process: a restart starts a new key and so empties every window, and two replicas would each count apart (every limit times the replica count). v1 runs one instance; a shared, daily derived key is the way out if that changes.
 
 ### 5.2 Email codes (S1)
 
@@ -186,6 +195,7 @@ Required for every paid method (`paid: true`): `perDay` and `perMonth` counts of
 - Counted when Herodes creates a paid session at the proof source, because that is what providers bill.
 - Counters live in MongoDB (`costs`, per tenant, driver and window): they must survive restarts, otherwise a restart resets the month. They hold counts only.
 - When the cap is reached, paid methods are left out for everyone until the window resets. No mark on individuals.
+- Milestone 7 details: the cap is required for **every driver that offers a paid method**, whether a profile uses one or not. The session is reserved against both windows (MongoDB `$inc` guarded by the cap, `costs` documents `{ _id: "<tenant>:<driver>:d:<YYYY-MM-DD>" | "…:m:<YYYY-MM>", n, x }`) right before the driver starts it; a reservation refused because someone else took the last one sends the person back to the method choice without that method. A reservation stays counted when the driver then fails, because the provider may bill it. A flow already past the choice finishes after its window closes. The statistic `cap_reached` counts flows that met a reached cap (on reaching the method choice, and on a refused reservation), at most once per flow.
 
 ### 5.5 Nobody locked out silently (S8)
 
@@ -193,11 +203,11 @@ When no method remains (cap reached and no free method, or every method unavaila
 
 ### 5.6 Statistics instead of metrics
 
-There is no metrics endpoint: counting per request is logging. MongoDB `stats` holds aggregate daily counts per tenant and app: flows started, confirmed, not confirmed, lookups, `no_method`, cap reached. No identifiers, no client addresses. `herodes stats` prints them. Kept 400 days.
+There is no metrics endpoint: counting per request is logging. MongoDB `stats` holds aggregate daily counts per tenant and app: flows started, confirmed, not confirmed, lookups, `no_method`, cap reached. No identifiers, no client addresses. `herodes stats` prints them. Kept 400 days. Statistics are best effort: a failed write is logged by class and never breaks a flow; `cap_reached` and `no_method` count at most once per flow (an atomic marker in Redis), `confirmed` and `not_confirmed` once the code is issued, `lookup` after the lookup succeeded.
 
 ### 5.7 Deletion
 
-- Hosted `/t/<tenant>/delete`: address, code, delete. The derivation runs after the code (M5). Answer "Deleted." whether or not a record existed.
+- Hosted `/t/<tenant>/delete`: address, code, delete. The derivation runs after the code (M5). Answer "Deleted." whether or not a record existed, with the same bytes and after the lookup floor. Codes as in 5.2 (10 minutes, 5 attempts, 3 per deletion) under the shared code limits of 5.1; the mail is the "Deletion code mail" of `docs/copy.md`. The state is sealed in Redis like a flow (3.3) under its own session cookie `__Host-d`, so a deletion never touches a flow in another tab; it lives 30 minutes. The page names no product and has no "Back to {product}".
 - DAC `delete` for any subject type, signed by the app (brief 3.4).
 - `herodes delete --tenant <t> --subject <s> [--app <a>]` for requests that reach the operator by other means.
 
@@ -306,6 +316,7 @@ One YAML file (`HERODES_CONFIG`, default `/config/herodes.yaml`), validated agai
 
 ```yaml
 publicUrl: https://age.example.org
+rateLimits: { codesPerAddressPerHour: 3 }   # optional; defaults are the table of 5.1
 tenants:
   acme:
     operator: Acme Ltd
@@ -336,7 +347,7 @@ tenants:
 
 ### 8.2 CLI
 
-`herodes serve` · `check-config` · `generate-secret` · `generate-signing-key --tenant <t>` (prints a private JWK for the environment) · `rotate-secret --tenant <t>` · `stats [--tenant <t>] [--days n]` · `delete --tenant <t> --subject <s> [--app <a>]` · `healthcheck`. The client package has `dac-client generate-app-key` for apps.
+`herodes serve` · `check-config` · `generate-secret` · `generate-signing-key --tenant <t> [--kid <k>]` (prints a signing key set with one active private JWK for the environment) · `rotate-secret --tenant <t>` · `stats [--tenant <t>] [--days n]` · `delete --tenant <t> --subject <s> [--app <a>]` · `bench-kdf [--runs n]` (Argon2id timing of format v1 on this host: min, median, p95) · `healthcheck`. No command prints a configuration value, a secret from the environment, a subject or a record; values the operator asks for (new secrets and keys) go to stdout, warnings to stderr. The client package has `dac-client generate-app-key` for apps.
 
 ## 9. Operations
 
@@ -347,6 +358,7 @@ Follows afuera (`scai-ngo/afuera`), the Tidesson "product" shape:
 - **Images** (`docker.yml`): `ghcr.io/symphonic-navigator/herodes`, built on every push and PR, pushed on `master` and tags, signed keylessly with cosign; `:latest` only on a `vX.Y.Z` tag, `:prerelease` on every version tag; build args `VERSION`, `GIT_SHA`, `BUILT_AT`. Base images by digest.
 - **Container**: `bun` slim image, non-root, `read_only`, `cap_drop: ALL`, `no-new-privileges`, health check through `herodes healthcheck`.
 - **Stack** (`deploy/komodo/compose.yaml`, same file for staging and production, differing in the Komodo Environment): herodes, MongoDB (`--slowms 600000`, log driver `none`), Redis (`--save "" --appendonly no`, log driver `none`), verifier sidecar; databases on an internal network; herodes and the sidecar with egress; Traefik router with access logs and tracing off; optional wildcard-certificate compose file as in afuera.
+- **Client addresses**: behind Traefik, `HERODES_TRUST_PROXY=true` (5.1); the container is reachable only through the proxy.
 - **Zero logging (S7)**: afuera's rules wholesale. `logStatic` and `logError` only; no request data, no error messages, no identifiers, no client addresses, no crash reporter. The verifier sidecar's logging is configured to the minimum and its container log is off.
 - `/healthz` answers `ok`; `/api/version` the version string.
 - **Backups**: tenant secrets and signing keys in the password manager and offline (losing a secret means everyone verifies again); the MongoDB volume as usual; Redis nothing.

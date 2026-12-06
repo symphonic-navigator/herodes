@@ -10,6 +10,16 @@
 # private part is public: never register it anywhere real.
 
 publicUrl: http://127.0.0.1:8080
+# Rate limits (spec 5.1) default to the spec's table; uncomment to change one.
+# rateLimits:
+#   clientPerMinute: 60          # per client address, browser pages
+#   clientApiPerMinute: 1200     # per client address, server-to-server API and driver callbacks
+#   startPer10Minutes: 10        # per client address, start
+#   parPerMinute: 600            # per app
+#   tokenPerMinute: 600          # per app
+#   lookupPerMinute: 600         # per app, lookup and delete together
+#   codesPerAddressPerHour: 3    # per email address, across every check and deletion
+#   codesPerClientPerHour: 10    # per client address
 tenants:
   demo:
     operator: Demo Operator
@@ -23,6 +33,7 @@ tenants:
     inactivityDays: 730
     paidBlockDays: null
     drivers:
+      # Every driver with paid methods needs a costCap, or the server refuses to start (spec 5.4).
       mock: { slowMs: 3000, costCap: { perDay: 20, perMonth: 300 } }
     apps:
       shop:

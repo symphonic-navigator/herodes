@@ -6,12 +6,18 @@
 
 import type { Core, FlowView, Tenant } from '@herodes/core';
 import type { Context, Hono } from 'hono';
-import { clearFlowCookie, readFlowCookie, setFlowCookie } from '../cookies.js';
+import { clearFlowCookie, FLOW_COOKIE, readFlowCookie, setFlowCookie } from '../cookies.js';
 import { holdUntil } from '../floor.js';
 import { formField, json, notFound } from '../http.js';
+import { clientAddress, limitApi, limitBrowser } from '../limits.js';
 import { pageHeaders, pageStatus, renderPage } from '../pages/render.js';
 
-async function respond(core: Core, view: FlowView, startedAt: number): Promise<Response> {
+export async function respond(
+  core: Core,
+  view: FlowView,
+  startedAt: number,
+  cookie = FLOW_COOKIE,
+): Promise<Response> {
   if (view.kind === 'redirect') {
     const headers = new Headers({
       location: view.location,
@@ -26,8 +32,8 @@ async function respond(core: Core, view: FlowView, startedAt: number): Promise<R
     await holdUntil(startedAt, core.config.timing.lookupFloorMs, core.config.timing.lookupJitterMs);
   }
   const headers = new Headers(pageHeaders(core.config.publicUrl, view.ctx.returnOrigin));
-  if (view.setCookie) headers.append('set-cookie', setFlowCookie(view.setCookie));
-  else if (view.clearCookie) headers.append('set-cookie', clearFlowCookie());
+  if (view.setCookie) headers.append('set-cookie', setFlowCookie(view.setCookie, cookie));
+  else if (view.clearCookie) headers.append('set-cookie', clearFlowCookie(cookie));
   return new Response(renderPage(view), { status: pageStatus(view.page), headers });
 }
 
@@ -38,7 +44,7 @@ async function respond(core: Core, view: FlowView, startedAt: number): Promise<R
  * Browsers send Sec-Fetch-Site, or at least Origin, on a form POST; a request
  * with neither is not a browser's cross-site POST.
  */
-function sameOrigin(c: Context, publicUrl: string): boolean {
+export function sameOrigin(c: Context, publicUrl: string): boolean {
   const site = c.req.header('sec-fetch-site');
   if (site !== undefined) return site === 'same-origin';
   const origin = c.req.header('origin');
@@ -46,21 +52,30 @@ function sameOrigin(c: Context, publicUrl: string): boolean {
   return true;
 }
 
-export function registerFlowRoutes(app: Hono, core: Core): void {
+export function registerFlowRoutes(app: Hono, core: Core, trustProxy: boolean): void {
   const withTenant =
-    (fn: (tenant: Tenant, c: Context, cookie: string | null) => Promise<FlowView>) =>
+    (
+      fn: (tenant: Tenant, c: Context, cookie: string | null, client: string) => Promise<FlowView>,
+      kinds: Array<'client' | 'start'> = ['client'],
+    ) =>
     async (c: Context) => {
       const startedAt = performance.now();
       const tenant = core.tenant(c.req.param('tenant') ?? '');
       if (!tenant) return notFound();
       if (c.req.method === 'POST' && !sameOrigin(c, core.config.publicUrl)) return notFound();
-      const view = await fn(tenant, c, readFlowCookie(c.req.header('cookie')));
+      const client = clientAddress(c, trustProxy);
+      const limited = await limitBrowser(core, tenant, client, kinds);
+      if (limited) return limited;
+      const view = await fn(tenant, c, readFlowCookie(c.req.header('cookie')), client);
       return respond(core, view, startedAt);
     };
 
   app.get(
     '/t/:tenant/dac/v1/start',
-    withTenant((tenant, c) => core.flows.start(tenant, c.req.query('request_uri') ?? '')),
+    withTenant(
+      (tenant, c) => core.flows.start(tenant, c.req.query('request_uri') ?? ''),
+      ['client', 'start'],
+    ),
   );
   app.get(
     '/t/:tenant/f',
@@ -86,8 +101,8 @@ export function registerFlowRoutes(app: Hono, core: Core): void {
   );
   app.post(
     '/t/:tenant/f/email',
-    withTenant(async (tenant, c, cookie) =>
-      core.flows.sendCode(tenant, cookie, await formField(c.req.raw, 'email')),
+    withTenant(async (tenant, c, cookie, client) =>
+      core.flows.sendCode(tenant, cookie, await formField(c.req.raw, 'email'), client),
     ),
   );
   app.post(
@@ -101,9 +116,12 @@ export function registerFlowRoutes(app: Hono, core: Core): void {
     withTenant((tenant, _c, cookie) => core.flows.changeAddress(tenant, cookie)),
   );
   // For the waiting page's script: `{"done":true}` once the flow page shows something new.
+  // It counts against the API limit: the waiting page polls it every two seconds.
   app.get('/t/:tenant/f/status', async (c) => {
     const tenant = core.tenant(c.req.param('tenant') ?? '');
     if (!tenant) return notFound();
+    const limited = await limitApi(core, tenant, clientAddress(c, trustProxy));
+    if (limited) return limited;
     return json(await core.flows.status(tenant, readFlowCookie(c.req.header('cookie'))), 200);
   });
   app.post(

@@ -23,3 +23,11 @@ export class Busy extends Error {
     super('busy');
   }
 }
+
+/** A rate limit is exceeded (spec 5.1): `429 {"error":"slow_down"}` (DAC 8). */
+export class SlowDown extends Error {
+  override name = 'SlowDown';
+  constructor() {
+    super('slow down');
+  }
+}

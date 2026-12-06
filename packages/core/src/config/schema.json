@@ -23,6 +23,21 @@
         "lookupJitterMs": { "type": "integer", "minimum": 0, "maximum": 10000 }
       }
     },
+    "rateLimits": {
+      "description": "Rate limits (spec 5.1, DAC 8): counts per window. Omitted keys take the spec's defaults.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "clientPerMinute": { "$ref": "#/$defs/rate" },
+        "clientApiPerMinute": { "$ref": "#/$defs/rate" },
+        "startPer10Minutes": { "$ref": "#/$defs/rate" },
+        "parPerMinute": { "$ref": "#/$defs/rate" },
+        "tokenPerMinute": { "$ref": "#/$defs/rate" },
+        "lookupPerMinute": { "$ref": "#/$defs/rate" },
+        "codesPerAddressPerHour": { "$ref": "#/$defs/rate" },
+        "codesPerClientPerHour": { "$ref": "#/$defs/rate" }
+      }
+    },
     "derivation": {
       "description": "The process-wide derivation semaphore (spec 4.2).",
       "type": "object",
@@ -49,6 +64,7 @@
       "minLength": 1,
       "maxLength": 512
     },
+    "rate": { "type": "integer", "minimum": 1, "maximum": 1000000 },
     "days": {
       "oneOf": [{ "type": "null" }, { "type": "integer", "minimum": 1, "maximum": 36500 }]
     },

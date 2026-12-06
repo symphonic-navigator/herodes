@@ -66,10 +66,10 @@ export function noContent(): Response {
 const MAX_FORM_BYTES = 16 * 1024;
 
 /**
- * Reads one field of an `application/x-www-form-urlencoded` body. Null for any
- * other content type, an oversized body, or a field that is missing or repeated.
+ * Reads an `application/x-www-form-urlencoded` body. Null for any other
+ * content type or an oversized body.
  */
-export async function formField(req: Request, field: string): Promise<string | null> {
+export async function formBody(req: Request): Promise<URLSearchParams | null> {
   const type = (req.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase();
   if (type !== 'application/x-www-form-urlencoded') return null;
   const declared = Number(req.headers.get('content-length') ?? '0');
@@ -81,6 +81,19 @@ export async function formField(req: Request, field: string): Promise<string | n
     return null;
   }
   if (text.length > MAX_FORM_BYTES) return null;
-  const values = new URLSearchParams(text).getAll(field);
+  return new URLSearchParams(text);
+}
+
+/** One field of a form body; null when it is missing or repeated. */
+export function fieldOf(body: URLSearchParams | null, field: string): string | null {
+  const values = body?.getAll(field) ?? [];
   return values.length === 1 ? (values[0] as string) : null;
+}
+
+/**
+ * Reads one field of an `application/x-www-form-urlencoded` body. Null for any
+ * other content type, an oversized body, or a field that is missing or repeated.
+ */
+export async function formField(req: Request, field: string): Promise<string | null> {
+  return fieldOf(await formBody(req), field);
 }
