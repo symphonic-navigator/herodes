@@ -70,7 +70,10 @@ describe('subjectFor', () => {
       subjectFor.github({ id: 583231, primaryEmail: { email: 'Ana@Example.org', verified: true } }),
     ).toBe('email:ana@example.org');
     expect(
-      subjectFor.github({ id: 583231, primaryEmail: { email: 'ana@example.org', verified: false } }),
+      subjectFor.github({
+        id: 583231,
+        primaryEmail: { email: 'ana@example.org', verified: false },
+      }),
     ).toBe('github:583231');
     expect(subjectFor.github({ id: 583231 })).toBe('github:583231');
     expect(subjectFor.github({ id: '583231', primaryEmail: null })).toBe('github:583231');
