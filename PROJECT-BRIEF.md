@@ -234,4 +234,4 @@ This brief was written from a strategy conversation. These points were **not** c
 
 A blue-team review of this version, including a check against current EU requirements, is in `docs/reviews/2026-12-06-blue-team.md`. Its must-fix items (M1 to M5) and the KIDS Act consequences (K1 to K5) go into the spec.
 
-Nothing is open. Next step per section 8: spec.
+Nothing is open. The spec is `docs/spec.md` with the contract in `spec/dac-v1.md`; next step per section 8: Chris approves the spec, then the plan.

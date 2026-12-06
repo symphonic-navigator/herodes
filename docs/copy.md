@@ -2,7 +2,7 @@
 
 Status: draft accepted by Chris on 2026-12-06; final polish before the first release. The variant is chosen per app in Herodes (see PROJECT-BRIEF.md 3.6).
 
-Placeholders: `{product}`, `{operator}`, `{regulation}` (required per tenant, see below), `{feedback_url}` (optional).
+Placeholders: `{product}`, `{operator}`, `{regulation}` (required per tenant, see below), `{complaint_contact}` (required per tenant, see `docs/spec.md` 7.3), `{feedback_url}` (optional).
 
 `{regulation}` is required per tenant and ships without a default: the page only works if it names the rule that actually binds the operator. Snippets in the docs, for example, for EU operators until the KIDS Act is adopted: "EU rules on protecting minors online: the Digital Services Act and the proposed EU KIDS Act, which explicitly covers small providers". Operators elsewhere name their own law (UK Online Safety Act, Australia's social media minimum age, US state laws).
 
@@ -54,6 +54,10 @@ Pick one. Each shows us only whether you are 18 or older.
 - EU age verification app
 - {provider} — *check with an ID document or a selfie, handled by {provider}*
 
+*(when the profile has a fallback, below the list:)*
+**Other ways to confirm your age** — no EU age verification app or wallet? 
+- {provider} — *check with an ID document, handled by {provider}*
+
 ### Wallet (desktop default)
 **Scan with your wallet app**
 [QR code]
@@ -74,13 +78,32 @@ You can close this tab once you're done there; we'll take you back to {product}.
 ### Not confirmed
 **We couldn't confirm that you are 18 or older.**
 You can try again in 24 hours.
+If you think this is wrong, contact {operator}: {complaint_contact}.
+[Back to {product}]
+
+### No method available (cost cap reached and no free method)
+**We can't check your age right now.**
+Please try again tomorrow. If this keeps happening, contact {operator}: {complaint_contact}.
+[Back to {product}]
+
+### Busy
+**Too many people at once.**
+Please try again in a minute.
+
+### Link no longer valid
+**This link has expired.**
+Go back to {product} and start again.
+*(No link: without a valid request we do not know where to send you.)*
+
+### On every page of a running flow
+[Back to {product}] *(ends the check; {product} is told "not confirmed")*
 
 ### Technical failure / aborted
 **That didn't work.**
-Nothing was saved. [Try again] or [choose another method]
+Nothing was saved. [Try again] or [choose another method] · [Back to {product}]
 
 ### Paid methods unavailable (cost cap reached)
-*(no extra page; the paid methods are simply not listed)*
+*(no extra page; the paid methods are simply not listed. If nothing is left, see "No method available".)*
 
 ### Delete my record
 **Delete your age confirmation**
