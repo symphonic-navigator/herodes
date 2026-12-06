@@ -149,7 +149,7 @@ Herodes shows a blocking page as the first step of the flow. Decided by Chris: t
 - `MALICIOUS_COMPLIANCE: true` — for harmless products: the product itself would be no problem, but EU regulation makes offering it to under-18s too complicated, so even this is 18+ only.
 - `MALICIOUS_COMPLIANCE: false` — for products with content or functions that really are age-restricted: and here too, everything under 18 is too risky for us.
 
-The page names the regulation concretely and stays factual; the bite is in the fact, not in the wording. The regulation is a placeholder per tenant, defaulting to the EU Digital Services Act (Article 28) and the Commission's guidelines on the protection of minors, so operators elsewhere can name their own law. The variable name stays as written.
+The page names the regulation concretely and stays factual; the bite is in the fact, not in the wording. The regulation is a required setting per tenant with no default, because what binds an operator differs (DSA Article 19 exempts small providers today; the proposed EU KIDS Act removes that exemption) and the page only works if it is true. The docs ship snippets, see `docs/copy.md`. The variable name stays as written.
 
 The copy for both blocking pages and all hosted pages is in `docs/copy.md`. Chris accepted the draft; it gets a final polish before the first release. One claim in it (each method reveals only whether the person is 18 or older) depends on the provider findings in section 7.
 
@@ -213,6 +213,7 @@ This brief was written from a strategy conversation. These points were **not** c
 - The state of relying-party registration and access certificates for the EUDI Wallet (in Austria no registrar was published as of October 2026). Until real certificates exist, develop against the blueprint's demo setup and public sandboxes. The driver must take certificates from configuration so that going live is a configuration change.
 - Yoti and Didit: current APIs, hosted-flow and webhook mechanics, which methods each offers, and whether results can be requested as a bare threshold answer without evidence being returned at all. If a provider insists on returning evidence, the driver discards it in memory and the finding goes to Chris.
 - Which jurisdictions demand "double-blind" verification, and whether the chosen provider variant satisfies it.
+- The EU KIDS Act (COM(2026) 681, in Council and Parliament as of December 2026): whether Article 29 requires exclusive use of certified EU age verification solutions, whether Article 28 makes zero-knowledge proofs mandatory, and the application date. The outcome decides which drivers may appear in the `eu` profile (see the blue-team review, K1 to K5).
 
 ## 8. How to work
 
@@ -231,6 +232,6 @@ This brief was written from a strategy conversation. These points were **not** c
 4. Copy: `docs/copy.md`, accepted as a draft; the blocking-page variant is chosen per app in Herodes. See 3.6.
 5. Cost cap: required per paid driver, counted in verifications, example 20 per day and 300 per month. See 3.4.
 
-A blue-team review of this version, including a check against current EU requirements, is in `docs/reviews/2026-12-06-blue-team.md`. Its must-fix items (M1 to M5) and the Article 19 point on the copy go into the spec.
+A blue-team review of this version, including a check against current EU requirements, is in `docs/reviews/2026-12-06-blue-team.md`. Its must-fix items (M1 to M5) and the KIDS Act consequences (K1 to K5) go into the spec.
 
 Nothing is open. Next step per section 8: spec.

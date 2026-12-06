@@ -2,9 +2,9 @@
 
 Status: draft accepted by Chris on 2026-12-06; final polish before the first release. The variant is chosen per app in Herodes (see PROJECT-BRIEF.md 3.6).
 
-Placeholders: `{product}`, `{operator}`, `{regulation}` (configurable per tenant, default below), `{feedback_url}` (optional).
+Placeholders: `{product}`, `{operator}`, `{regulation}` (required per tenant, see below), `{feedback_url}` (optional).
 
-Default `{regulation}`: "the EU Digital Services Act (Article 28) and the European Commission's guidelines on the protection of minors". Configurable because operators outside the EU face other laws (UK Online Safety Act, Australia's social media minimum age, US state laws).
+`{regulation}` is required per tenant and ships without a default: the page only works if it names the rule that actually binds the operator. Snippets in the docs, for example, for EU operators until the KIDS Act is adopted: "EU rules on protecting minors online: the Digital Services Act and the proposed EU KIDS Act, which explicitly covers small providers". Operators elsewhere name their own law (UK Online Safety Act, Australia's social media minimum age, US state laws).
 
 ## Blocking page — `MALICIOUS_COMPLIANCE: true`
 
