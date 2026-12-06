@@ -346,7 +346,7 @@ Follows afuera (`scai-ngo/afuera`), the Tidesson "product" shape:
 
 ## 10. Regulation (K4)
 
-Checked on 2026-12-06. The EU KIDS Act is still the Commission proposal COM(2026) 681 (procedure 2026/0286 (COD)), in Council and Parliament; **there is no final text**, so K4 can only be done against the proposal and must be repeated once it is adopted (13). The operative articles could not be read from EUR-Lex from this environment (the extracted text stops in the recitals); the article statements below rest on the recitals and explanatory memorandum, which were read, and on three independent commentaries that quote the articles identically (bratby.law, zyphe.com, dev.to/eidas-pro). Not legal advice.
+Checked on 2026-12-06, re-checked by spike 1D the same day (`docs/findings/double-blind-kids-act.md`). The EU KIDS Act is still the Commission proposal COM(2026) 681 of 17 September 2026 (procedure 2026/0286 (COD)), referred to IMCO on 22 October 2026 and awaiting the committee's decision, with no Council general approach; **there is no final text**, so K4 can only be done against the proposal and must be repeated once it is adopted (13). The operative articles could not be read from EUR-Lex from this environment (the extracted text stops in the recitals); the article statements below rest on the recitals and explanatory memorandum, which were read, and on three independent commentaries that quote the articles identically (bratby.law, zyphe.com, dev.to/eidas-pro). Not legal advice.
 
 | Question (K4) | Finding | Consequence for Herodes |
 |---|---|---|
@@ -357,6 +357,7 @@ Checked on 2026-12-06. The EU KIDS Act is still the Commission proposal COM(2026
 | Application date (Art. 43) | Six months after entry into force, per the commentaries; one notes the date is still bracketed in the proposal. | No date in Herodes; re-check before each release. |
 | Existing accounts | Art. 6(4) per the commentaries: within six months of application, establish age or disable; Art. 32(2) allows other evidence where the provider has a "high degree of confidence". | Brief 3.2a (gate existing accounts at next sign-in) fits; the client's grace period must be shorter than this window. |
 | Thresholds (K5) | 18 defines a minor; 15 for autonomous social and video accounts; 13 as the floor. Recital 24: nothing requires a provider to serve minors below 13, and providers that exclude minors remain bound to prevent their access. | Herodes stays at 18 by choice; the record keeps the threshold as a number. Recital 24 confirms the premise: an 18+ product still has to check. |
+| Double-blind (13.4) | Required for porn services in France (Arcom référentiel, at least one double-anonymity option) and Italy (AGCOM 96/25/CONS, which also bars the site from recognising a returning user through the age system). Not found elsewhere. The EU AV blueprint is double-blind by design. | `eudi:av-app` is double-blind; Yoti only with its `double_blind` session option; Didit not. Spike 1D proposes a `doubleBlind` method field, a `doubleBlindOnly` profile switch and a per-app option to keep no records (milestone 5). |
 
 ## 11. Testing
 
@@ -388,7 +389,7 @@ Test-first per brief 8. Beyond unit tests per package:
 
 To be checked in the first build phase, each with a finding to Chris:
 
-1. **Verifier spike**: which verifier backend image (no published image found; the AV docs name two repository variants), whether a TypeScript library could replace it, and its ZKP support (K2).
+1. **Verifier spike**: which verifier backend image, whether a TypeScript library could replace it, and its ZKP support (K2). Done in spike 1A (`docs/findings/eu-verifier-zkp.md`): images are published (`av-srv-verifier-endpoint`, `eudi-srv-verifier-endpoint`); no TypeScript replacement; ZKP only over the Digital Credentials API and not in any official verifier yet.
 2. **Relying-party registration** for the EUDI wallet and the AV app; no registration requirement is stated in the AV docs, the backend uses `pre-registered` or `x509_san_dns` client identification. Develop against the AV acceptance trusted list and test issuer.
 3. **Yoti and Didit**: hosted flows, webhooks, methods, bare threshold answers.
 4. **Double-blind** requirements per jurisdiction.
