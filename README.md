@@ -4,7 +4,7 @@ Herod ordered the children killed; this service only turns them away. The name i
 
 Herodes is a small self-hosted service that answers one question for any number of apps: **is the person behind this identifier a verified adult?** Apps hand the person to Herodes, Herodes lets them prove their age through a pluggable proof source (EU age verification app, EUDI wallets, Yoti, Didit), keeps only the result, and gives the app a signed `confirmed` or `not_confirmed`. Nothing more.
 
-Status: milestone 0 of the [plan](docs/plan.md): repository, CI and image with `/healthz` and `/api/version`. No age checks yet.
+Status: milestones 0 and 2 of the [plan](docs/plan.md): repository, CI and image with `/healthz` and `/api/version`, and the DAC v1 JSON Schemas and test vectors. No age checks yet.
 
 | Document | What it is |
 |---|---|
@@ -13,6 +13,7 @@ Status: milestone 0 of the [plan](docs/plan.md): repository, CI and image with `
 | [docs/plan.md](docs/plan.md) | Implementation plan in milestones (approved) |
 | [CHANGELOG.md](CHANGELOG.md) | Changes per release |
 | [spec/dac-v1.md](spec/dac-v1.md) | Delegated Age Check v1, the app contract (MIT) |
+| [spec/v1/](spec/v1/README.md) | DAC v1 JSON Schemas and test vectors (MIT) |
 | [docs/copy.md](docs/copy.md) | Text of the blocking and hosted pages |
 | [docs/reviews/2026-12-06-blue-team.md](docs/reviews/2026-12-06-blue-team.md) | Blue-team review of the brief |
 
@@ -24,6 +25,8 @@ Tools are pinned in `mise.toml` (Bun, Node, pnpm); `mise install` sets them up.
 pnpm install --frozen-lockfile
 pnpm lint && pnpm typecheck && pnpm build && pnpm test
 pnpm --filter @herodes/server dev      # http://127.0.0.1:8080/healthz
+pnpm --filter @herodes/spec test       # DAC schemas against their vectors
+bun run scripts/generate-dac-vectors.ts   # regenerate spec/v1/vectors (format changes only, with a new version)
 ```
 
 ## Running the image

@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:dac:v1:schema:answer",
+  "title": "DAC v1 answer (5.6)",
+  "description": "Payload of a JWS with typ \"dac-answer+jwt\". No other claims: a receiver rejects any claim not listed. exp = iat + 300 is checked by rule `answer_lifetime`.",
+  "type": "object",
+  "properties": {
+    "iss": {
+      "description": "The tenant's issuer.",
+      "type": "string",
+      "pattern": "^https://"
+    },
+    "aud": {
+      "description": "The app_id.",
+      "type": "string",
+      "pattern": "^[a-z0-9-]{1,64}$"
+    },
+    "iat": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "exp": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "jti": {
+      "description": "Unique; the app rejects a jti it has seen.",
+      "type": "string",
+      "minLength": 1
+    },
+    "req": {
+      "description": "The jti of the pushed request or lookup this answers.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{16,64}$"
+    },
+    "state": {
+      "description": "Flows only: the request's state.",
+      "type": "string",
+      "pattern": "^[\\x20-\\x7E]{16,256}$"
+    },
+    "result": {
+      "enum": ["confirmed", "not_confirmed"]
+    }
+  },
+  "required": ["iss", "aud", "iat", "exp", "jti", "req", "result"],
+  "additionalProperties": false
+}

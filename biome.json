@@ -14,7 +14,8 @@
       "!**/apps/server/dist",
       "!**/playwright-report",
       "!**/test-results",
-      "!**/*.md"
+      "!**/*.md",
+      "!spec/v1/vectors"
     ]
   },
   "formatter": {

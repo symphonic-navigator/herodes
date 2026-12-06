@@ -1,0 +1,612 @@
+[
+  {
+    "name": "flow confirmed",
+    "verdict": "valid",
+    "reason": "ok",
+    "now": 1796558400,
+    "expect": {
+      "issuer": "https://age.example.org/t/acme",
+      "app_id": "shop",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8"
+    },
+    "header": {
+      "alg": "ES256",
+      "typ": "dac-answer+jwt",
+      "kid": "acme-test-1"
+    },
+    "payload": {
+      "iss": "https://age.example.org/t/acme",
+      "aud": "shop",
+      "iat": 1796558400,
+      "exp": 1796558700,
+      "jti": "ZGFjLXYxLXZlY3Rvci03MS",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8",
+      "result": "confirmed"
+    },
+    "jws": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRhYy1hbnN3ZXIrand0Iiwia2lkIjoiYWNtZS10ZXN0LTEifQ.eyJpc3MiOiJodHRwczovL2FnZS5leGFtcGxlLm9yZy90L2FjbWUiLCJhdWQiOiJzaG9wIiwiaWF0IjoxNzk2NTU4NDAwLCJleHAiOjE3OTY1NTg3MDAsImp0aSI6IlpHRmpMWFl4TFhabFkzUnZjaTAzTVMiLCJyZXEiOiJaazJoTjFRMGIzcDFtOHhZcTRjVDFnIiwic3RhdGUiOiJjNWQxZjJlN2E5YjRjM2QyZTFmMGE5YjgiLCJyZXN1bHQiOiJjb25maXJtZWQifQ.sfXfcmrFHvd7g2n-dvGndXCadFBbaNmu35O_vEOjDO3zmvPP_IAF5rvTbrd9Q6kTbbk_ku6CRzK1JAzWXdYZ8Q"
+  },
+  {
+    "name": "flow not_confirmed",
+    "verdict": "valid",
+    "reason": "ok",
+    "now": 1796558400,
+    "expect": {
+      "issuer": "https://age.example.org/t/acme",
+      "app_id": "shop",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8"
+    },
+    "header": {
+      "alg": "ES256",
+      "typ": "dac-answer+jwt",
+      "kid": "acme-test-1"
+    },
+    "payload": {
+      "iss": "https://age.example.org/t/acme",
+      "aud": "shop",
+      "iat": 1796558400,
+      "exp": 1796558700,
+      "jti": "ZGFjLXYxLXZlY3Rvci03Mi",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8",
+      "result": "not_confirmed"
+    },
+    "jws": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRhYy1hbnN3ZXIrand0Iiwia2lkIjoiYWNtZS10ZXN0LTEifQ.eyJpc3MiOiJodHRwczovL2FnZS5leGFtcGxlLm9yZy90L2FjbWUiLCJhdWQiOiJzaG9wIiwiaWF0IjoxNzk2NTU4NDAwLCJleHAiOjE3OTY1NTg3MDAsImp0aSI6IlpHRmpMWFl4TFhabFkzUnZjaTAzTWkiLCJyZXEiOiJaazJoTjFRMGIzcDFtOHhZcTRjVDFnIiwic3RhdGUiOiJjNWQxZjJlN2E5YjRjM2QyZTFmMGE5YjgiLCJyZXN1bHQiOiJub3RfY29uZmlybWVkIn0.RXOAIpGXZ_enpxVykPRd6XKTYPJX_JJ_o1yB9dwAWoPN4CzJECdTlw7XsCebqV5ZDIiyHPhf67bJoNi1VvfqfA"
+  },
+  {
+    "name": "lookup confirmed",
+    "verdict": "valid",
+    "reason": "ok",
+    "now": 1796558400,
+    "expect": {
+      "issuer": "https://age.example.org/t/acme",
+      "app_id": "shop",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g"
+    },
+    "header": {
+      "alg": "ES256",
+      "typ": "dac-answer+jwt",
+      "kid": "acme-test-1"
+    },
+    "payload": {
+      "iss": "https://age.example.org/t/acme",
+      "aud": "shop",
+      "iat": 1796558400,
+      "exp": 1796558700,
+      "jti": "ZGFjLXYxLXZlY3Rvci03My",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "result": "confirmed"
+    },
+    "jws": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRhYy1hbnN3ZXIrand0Iiwia2lkIjoiYWNtZS10ZXN0LTEifQ.eyJpc3MiOiJodHRwczovL2FnZS5leGFtcGxlLm9yZy90L2FjbWUiLCJhdWQiOiJzaG9wIiwiaWF0IjoxNzk2NTU4NDAwLCJleHAiOjE3OTY1NTg3MDAsImp0aSI6IlpHRmpMWFl4TFhabFkzUnZjaTAzTXkiLCJyZXEiOiJaazJoTjFRMGIzcDFtOHhZcTRjVDFnIiwicmVzdWx0IjoiY29uZmlybWVkIn0.v8iVYH_tU20wohjSWcnXoKx-klH5CYk-DqWxkqlCkw0zqGnwjlTF1HqbRBZkXyxUNMo3Aw9ISo8r5tBC2RYZig"
+  },
+  {
+    "name": "lookup not_confirmed",
+    "verdict": "valid",
+    "reason": "ok",
+    "now": 1796558400,
+    "expect": {
+      "issuer": "https://age.example.org/t/acme",
+      "app_id": "shop",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g"
+    },
+    "header": {
+      "alg": "ES256",
+      "typ": "dac-answer+jwt",
+      "kid": "acme-test-1"
+    },
+    "payload": {
+      "iss": "https://age.example.org/t/acme",
+      "aud": "shop",
+      "iat": 1796558400,
+      "exp": 1796558700,
+      "jti": "ZGFjLXYxLXZlY3Rvci03NC",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "result": "not_confirmed"
+    },
+    "jws": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRhYy1hbnN3ZXIrand0Iiwia2lkIjoiYWNtZS10ZXN0LTEifQ.eyJpc3MiOiJodHRwczovL2FnZS5leGFtcGxlLm9yZy90L2FjbWUiLCJhdWQiOiJzaG9wIiwiaWF0IjoxNzk2NTU4NDAwLCJleHAiOjE3OTY1NTg3MDAsImp0aSI6IlpHRmpMWFl4TFhabFkzUnZjaTAzTkMiLCJyZXEiOiJaazJoTjFRMGIzcDFtOHhZcTRjVDFnIiwicmVzdWx0Ijoibm90X2NvbmZpcm1lZCJ9.S8nvK7XjFquCJAVqQCXUBmtiTsxrNbrr8oNErS-mVqgw9WBpDBtQ_iSpTaSH0JtZ4mZy3SRDcsrzHDwSiO8LUg"
+  },
+  {
+    "name": "issued 30 s in the future",
+    "verdict": "valid",
+    "reason": "ok",
+    "now": 1796558400,
+    "expect": {
+      "issuer": "https://age.example.org/t/acme",
+      "app_id": "shop",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8"
+    },
+    "header": {
+      "alg": "ES256",
+      "typ": "dac-answer+jwt",
+      "kid": "acme-test-1"
+    },
+    "payload": {
+      "iss": "https://age.example.org/t/acme",
+      "aud": "shop",
+      "iat": 1796558430,
+      "exp": 1796558730,
+      "jti": "ZGFjLXYxLXZlY3Rvci03NS",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8",
+      "result": "confirmed"
+    },
+    "jws": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRhYy1hbnN3ZXIrand0Iiwia2lkIjoiYWNtZS10ZXN0LTEifQ.eyJpc3MiOiJodHRwczovL2FnZS5leGFtcGxlLm9yZy90L2FjbWUiLCJhdWQiOiJzaG9wIiwiaWF0IjoxNzk2NTU4NDMwLCJleHAiOjE3OTY1NTg3MzAsImp0aSI6IlpHRmpMWFl4TFhabFkzUnZjaTAzTlMiLCJyZXEiOiJaazJoTjFRMGIzcDFtOHhZcTRjVDFnIiwic3RhdGUiOiJjNWQxZjJlN2E5YjRjM2QyZTFmMGE5YjgiLCJyZXN1bHQiOiJjb25maXJtZWQifQ._qpVxgG4HnqgjqcTdRsGuV5472lTPGjP3fsNPEOop8itRDzd6Q8c8pVz1KT3bHBPjiziPzOAtuTg0658TIA8LQ"
+  },
+  {
+    "name": "extra claim",
+    "verdict": "invalid",
+    "reason": "extra_claim",
+    "now": 1796558400,
+    "expect": {
+      "issuer": "https://age.example.org/t/acme",
+      "app_id": "shop",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8"
+    },
+    "header": {
+      "alg": "ES256",
+      "typ": "dac-answer+jwt",
+      "kid": "acme-test-1"
+    },
+    "payload": {
+      "iss": "https://age.example.org/t/acme",
+      "aud": "shop",
+      "iat": 1796558400,
+      "exp": 1796558700,
+      "jti": "ZGFjLXYxLXZlY3Rvci03Ni",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8",
+      "result": "confirmed",
+      "method": "eudi:wallet"
+    },
+    "jws": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRhYy1hbnN3ZXIrand0Iiwia2lkIjoiYWNtZS10ZXN0LTEifQ.eyJpc3MiOiJodHRwczovL2FnZS5leGFtcGxlLm9yZy90L2FjbWUiLCJhdWQiOiJzaG9wIiwiaWF0IjoxNzk2NTU4NDAwLCJleHAiOjE3OTY1NTg3MDAsImp0aSI6IlpHRmpMWFl4TFhabFkzUnZjaTAzTmkiLCJyZXEiOiJaazJoTjFRMGIzcDFtOHhZcTRjVDFnIiwic3RhdGUiOiJjNWQxZjJlN2E5YjRjM2QyZTFmMGE5YjgiLCJyZXN1bHQiOiJjb25maXJtZWQiLCJtZXRob2QiOiJldWRpOndhbGxldCJ9.T8AdHWbZqSGEK9higOhCitXuhwIHWTrI0x1PSMKpMw3qay-ouMFDJuEyXAQ4iLfHZD3Z8E-3ISpbs4SfuVQPWg"
+  },
+  {
+    "name": "state in a lookup answer",
+    "verdict": "invalid",
+    "reason": "state",
+    "now": 1796558400,
+    "expect": {
+      "issuer": "https://age.example.org/t/acme",
+      "app_id": "shop",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g"
+    },
+    "header": {
+      "alg": "ES256",
+      "typ": "dac-answer+jwt",
+      "kid": "acme-test-1"
+    },
+    "payload": {
+      "iss": "https://age.example.org/t/acme",
+      "aud": "shop",
+      "iat": 1796558400,
+      "exp": 1796558700,
+      "jti": "ZGFjLXYxLXZlY3Rvci03Ny",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "result": "confirmed",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8"
+    },
+    "jws": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRhYy1hbnN3ZXIrand0Iiwia2lkIjoiYWNtZS10ZXN0LTEifQ.eyJpc3MiOiJodHRwczovL2FnZS5leGFtcGxlLm9yZy90L2FjbWUiLCJhdWQiOiJzaG9wIiwiaWF0IjoxNzk2NTU4NDAwLCJleHAiOjE3OTY1NTg3MDAsImp0aSI6IlpHRmpMWFl4TFhabFkzUnZjaTAzTnkiLCJyZXEiOiJaazJoTjFRMGIzcDFtOHhZcTRjVDFnIiwicmVzdWx0IjoiY29uZmlybWVkIiwic3RhdGUiOiJjNWQxZjJlN2E5YjRjM2QyZTFmMGE5YjgifQ.5M9i90rd7e9JW4bmxgJ-QHb1cJ7l73VtvpE_Qf5zTfhCaA6hl3Ang0U_bRTqNEAU8WOTxx6u90nCBGmU-68UjQ"
+  },
+  {
+    "name": "state missing in a flow answer",
+    "verdict": "invalid",
+    "reason": "state",
+    "now": 1796558400,
+    "expect": {
+      "issuer": "https://age.example.org/t/acme",
+      "app_id": "shop",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8"
+    },
+    "header": {
+      "alg": "ES256",
+      "typ": "dac-answer+jwt",
+      "kid": "acme-test-1"
+    },
+    "payload": {
+      "iss": "https://age.example.org/t/acme",
+      "aud": "shop",
+      "iat": 1796558400,
+      "exp": 1796558700,
+      "jti": "ZGFjLXYxLXZlY3Rvci03OC",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "result": "confirmed"
+    },
+    "jws": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRhYy1hbnN3ZXIrand0Iiwia2lkIjoiYWNtZS10ZXN0LTEifQ.eyJpc3MiOiJodHRwczovL2FnZS5leGFtcGxlLm9yZy90L2FjbWUiLCJhdWQiOiJzaG9wIiwiaWF0IjoxNzk2NTU4NDAwLCJleHAiOjE3OTY1NTg3MDAsImp0aSI6IlpHRmpMWFl4TFhabFkzUnZjaTAzT0MiLCJyZXEiOiJaazJoTjFRMGIzcDFtOHhZcTRjVDFnIiwicmVzdWx0IjoiY29uZmlybWVkIn0.0plxGcvyK8Ut_nTAsQTPcweBQ6Xu9VZh4SHnRbm9Sleiy1fd8vIYjnXObGUeL9b2w2_dXywpqmGtMZ5NH7Vxmw"
+  },
+  {
+    "name": "state differs",
+    "verdict": "invalid",
+    "reason": "state",
+    "now": 1796558400,
+    "expect": {
+      "issuer": "https://age.example.org/t/acme",
+      "app_id": "shop",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8"
+    },
+    "header": {
+      "alg": "ES256",
+      "typ": "dac-answer+jwt",
+      "kid": "acme-test-1"
+    },
+    "payload": {
+      "iss": "https://age.example.org/t/acme",
+      "aud": "shop",
+      "iat": 1796558400,
+      "exp": 1796558700,
+      "jti": "ZGFjLXYxLXZlY3Rvci03OS",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b9",
+      "result": "confirmed"
+    },
+    "jws": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRhYy1hbnN3ZXIrand0Iiwia2lkIjoiYWNtZS10ZXN0LTEifQ.eyJpc3MiOiJodHRwczovL2FnZS5leGFtcGxlLm9yZy90L2FjbWUiLCJhdWQiOiJzaG9wIiwiaWF0IjoxNzk2NTU4NDAwLCJleHAiOjE3OTY1NTg3MDAsImp0aSI6IlpHRmpMWFl4TFhabFkzUnZjaTAzT1MiLCJyZXEiOiJaazJoTjFRMGIzcDFtOHhZcTRjVDFnIiwic3RhdGUiOiJjNWQxZjJlN2E5YjRjM2QyZTFmMGE5YjkiLCJyZXN1bHQiOiJjb25maXJtZWQifQ.R911t1EBOh7FteyzjwKBFhNgqfEBWNXN1hLdu4kvWuJr-9_r-iGe5bt-3QQHKYAf7HKSImNQ9b11R0wSfENb8Q"
+  },
+  {
+    "name": "aud of another app",
+    "verdict": "invalid",
+    "reason": "aud",
+    "now": 1796558400,
+    "expect": {
+      "issuer": "https://age.example.org/t/acme",
+      "app_id": "shop",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8"
+    },
+    "header": {
+      "alg": "ES256",
+      "typ": "dac-answer+jwt",
+      "kid": "acme-test-1"
+    },
+    "payload": {
+      "iss": "https://age.example.org/t/acme",
+      "aud": "other-app",
+      "iat": 1796558400,
+      "exp": 1796558700,
+      "jti": "ZGFjLXYxLXZlY3Rvci04MC",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8",
+      "result": "confirmed"
+    },
+    "jws": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRhYy1hbnN3ZXIrand0Iiwia2lkIjoiYWNtZS10ZXN0LTEifQ.eyJpc3MiOiJodHRwczovL2FnZS5leGFtcGxlLm9yZy90L2FjbWUiLCJhdWQiOiJvdGhlci1hcHAiLCJpYXQiOjE3OTY1NTg0MDAsImV4cCI6MTc5NjU1ODcwMCwianRpIjoiWkdGakxYWXhMWFpsWTNSdmNpMDRNQyIsInJlcSI6IlprMmhOMVEwYjNwMW04eFlxNGNUMWciLCJzdGF0ZSI6ImM1ZDFmMmU3YTliNGMzZDJlMWYwYTliOCIsInJlc3VsdCI6ImNvbmZpcm1lZCJ9.ytNN0wpoConoWrZzCMIsctLs9IgoTSW48sEaeRulbUqkebaJeK-2tbWYSkROJG3wdomC3vW3wgqvf5qR8qtpDw"
+  },
+  {
+    "name": "iss of another tenant",
+    "verdict": "invalid",
+    "reason": "iss",
+    "now": 1796558400,
+    "expect": {
+      "issuer": "https://age.example.org/t/acme",
+      "app_id": "shop",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8"
+    },
+    "header": {
+      "alg": "ES256",
+      "typ": "dac-answer+jwt",
+      "kid": "acme-test-1"
+    },
+    "payload": {
+      "iss": "https://age.example.org/t/other",
+      "aud": "shop",
+      "iat": 1796558400,
+      "exp": 1796558700,
+      "jti": "ZGFjLXYxLXZlY3Rvci04MS",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8",
+      "result": "confirmed"
+    },
+    "jws": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRhYy1hbnN3ZXIrand0Iiwia2lkIjoiYWNtZS10ZXN0LTEifQ.eyJpc3MiOiJodHRwczovL2FnZS5leGFtcGxlLm9yZy90L290aGVyIiwiYXVkIjoic2hvcCIsImlhdCI6MTc5NjU1ODQwMCwiZXhwIjoxNzk2NTU4NzAwLCJqdGkiOiJaR0ZqTFhZeExYWmxZM1J2Y2kwNE1TIiwicmVxIjoiWmsyaE4xUTBiM3AxbTh4WXE0Y1QxZyIsInN0YXRlIjoiYzVkMWYyZTdhOWI0YzNkMmUxZjBhOWI4IiwicmVzdWx0IjoiY29uZmlybWVkIn0.Gaa3cquToX8-lZgDuKGqZM-x-PW74RGMgEW0rthIZRTS7XHhef-0mGMjD0MvbATkbeVgJM7Uh9ssPtRwJ4P41w"
+  },
+  {
+    "name": "req differs",
+    "verdict": "invalid",
+    "reason": "req",
+    "now": 1796558400,
+    "expect": {
+      "issuer": "https://age.example.org/t/acme",
+      "app_id": "shop",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8"
+    },
+    "header": {
+      "alg": "ES256",
+      "typ": "dac-answer+jwt",
+      "kid": "acme-test-1"
+    },
+    "payload": {
+      "iss": "https://age.example.org/t/acme",
+      "aud": "shop",
+      "iat": 1796558400,
+      "exp": 1796558700,
+      "jti": "ZGFjLXYxLXZlY3Rvci04Mi",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1h",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8",
+      "result": "confirmed"
+    },
+    "jws": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRhYy1hbnN3ZXIrand0Iiwia2lkIjoiYWNtZS10ZXN0LTEifQ.eyJpc3MiOiJodHRwczovL2FnZS5leGFtcGxlLm9yZy90L2FjbWUiLCJhdWQiOiJzaG9wIiwiaWF0IjoxNzk2NTU4NDAwLCJleHAiOjE3OTY1NTg3MDAsImp0aSI6IlpHRmpMWFl4TFhabFkzUnZjaTA0TWkiLCJyZXEiOiJaazJoTjFRMGIzcDFtOHhZcTRjVDFoIiwic3RhdGUiOiJjNWQxZjJlN2E5YjRjM2QyZTFmMGE5YjgiLCJyZXN1bHQiOiJjb25maXJtZWQifQ.Na-gRg8-psWA-YMjDVv8rAxYwaF5yUX-wo2diHdNKxIZf4hLMlGUr482dyD46yUoJonm54juMrf24WrVUpbAgg"
+  },
+  {
+    "name": "exp - iat = 299",
+    "verdict": "invalid",
+    "reason": "answer_lifetime",
+    "now": 1796558400,
+    "expect": {
+      "issuer": "https://age.example.org/t/acme",
+      "app_id": "shop",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8"
+    },
+    "header": {
+      "alg": "ES256",
+      "typ": "dac-answer+jwt",
+      "kid": "acme-test-1"
+    },
+    "payload": {
+      "iss": "https://age.example.org/t/acme",
+      "aud": "shop",
+      "iat": 1796558400,
+      "exp": 1796558699,
+      "jti": "ZGFjLXYxLXZlY3Rvci04My",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8",
+      "result": "confirmed"
+    },
+    "jws": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRhYy1hbnN3ZXIrand0Iiwia2lkIjoiYWNtZS10ZXN0LTEifQ.eyJpc3MiOiJodHRwczovL2FnZS5leGFtcGxlLm9yZy90L2FjbWUiLCJhdWQiOiJzaG9wIiwiaWF0IjoxNzk2NTU4NDAwLCJleHAiOjE3OTY1NTg2OTksImp0aSI6IlpHRmpMWFl4TFhabFkzUnZjaTA0TXkiLCJyZXEiOiJaazJoTjFRMGIzcDFtOHhZcTRjVDFnIiwic3RhdGUiOiJjNWQxZjJlN2E5YjRjM2QyZTFmMGE5YjgiLCJyZXN1bHQiOiJjb25maXJtZWQifQ.AYEaghZ4GvE_O5rNNzgadO3rShWR_sregvYFGXhtPU24w_HXsBanoGUvQhfOMD_DSOX0O6inkDfSYRIE8qwcSw"
+  },
+  {
+    "name": "exp - iat = 600",
+    "verdict": "invalid",
+    "reason": "answer_lifetime",
+    "now": 1796558400,
+    "expect": {
+      "issuer": "https://age.example.org/t/acme",
+      "app_id": "shop",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8"
+    },
+    "header": {
+      "alg": "ES256",
+      "typ": "dac-answer+jwt",
+      "kid": "acme-test-1"
+    },
+    "payload": {
+      "iss": "https://age.example.org/t/acme",
+      "aud": "shop",
+      "iat": 1796558400,
+      "exp": 1796559000,
+      "jti": "ZGFjLXYxLXZlY3Rvci04NC",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8",
+      "result": "confirmed"
+    },
+    "jws": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRhYy1hbnN3ZXIrand0Iiwia2lkIjoiYWNtZS10ZXN0LTEifQ.eyJpc3MiOiJodHRwczovL2FnZS5leGFtcGxlLm9yZy90L2FjbWUiLCJhdWQiOiJzaG9wIiwiaWF0IjoxNzk2NTU4NDAwLCJleHAiOjE3OTY1NTkwMDAsImp0aSI6IlpHRmpMWFl4TFhabFkzUnZjaTA0TkMiLCJyZXEiOiJaazJoTjFRMGIzcDFtOHhZcTRjVDFnIiwic3RhdGUiOiJjNWQxZjJlN2E5YjRjM2QyZTFmMGE5YjgiLCJyZXN1bHQiOiJjb25maXJtZWQifQ.aR7Tq-3TCvVxX7t9pPvXdCanIKwYH7r8DqW9B6HaEi2pzgSyijDE6S6o3ixY3roX03qp2HuNoAyex6x7U0wiGw"
+  },
+  {
+    "name": "expired 31 s ago",
+    "verdict": "invalid",
+    "reason": "expired",
+    "now": 1796558400,
+    "expect": {
+      "issuer": "https://age.example.org/t/acme",
+      "app_id": "shop",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8"
+    },
+    "header": {
+      "alg": "ES256",
+      "typ": "dac-answer+jwt",
+      "kid": "acme-test-1"
+    },
+    "payload": {
+      "iss": "https://age.example.org/t/acme",
+      "aud": "shop",
+      "iat": 1796558069,
+      "exp": 1796558369,
+      "jti": "ZGFjLXYxLXZlY3Rvci04NS",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8",
+      "result": "confirmed"
+    },
+    "jws": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRhYy1hbnN3ZXIrand0Iiwia2lkIjoiYWNtZS10ZXN0LTEifQ.eyJpc3MiOiJodHRwczovL2FnZS5leGFtcGxlLm9yZy90L2FjbWUiLCJhdWQiOiJzaG9wIiwiaWF0IjoxNzk2NTU4MDY5LCJleHAiOjE3OTY1NTgzNjksImp0aSI6IlpHRmpMWFl4TFhabFkzUnZjaTA0TlMiLCJyZXEiOiJaazJoTjFRMGIzcDFtOHhZcTRjVDFnIiwic3RhdGUiOiJjNWQxZjJlN2E5YjRjM2QyZTFmMGE5YjgiLCJyZXN1bHQiOiJjb25maXJtZWQifQ.fpwyHcCUGJPY5V8ZF-MkzwnZNxnr8jrgK7w6fSbjIRtp6J2AHGcwG42pJVK053TpyZy6oaimAbNP8XjPYE2VDA"
+  },
+  {
+    "name": "issued 31 s in the future",
+    "verdict": "invalid",
+    "reason": "iat_future",
+    "now": 1796558400,
+    "expect": {
+      "issuer": "https://age.example.org/t/acme",
+      "app_id": "shop",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8"
+    },
+    "header": {
+      "alg": "ES256",
+      "typ": "dac-answer+jwt",
+      "kid": "acme-test-1"
+    },
+    "payload": {
+      "iss": "https://age.example.org/t/acme",
+      "aud": "shop",
+      "iat": 1796558431,
+      "exp": 1796558731,
+      "jti": "ZGFjLXYxLXZlY3Rvci04Ni",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8",
+      "result": "confirmed"
+    },
+    "jws": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRhYy1hbnN3ZXIrand0Iiwia2lkIjoiYWNtZS10ZXN0LTEifQ.eyJpc3MiOiJodHRwczovL2FnZS5leGFtcGxlLm9yZy90L2FjbWUiLCJhdWQiOiJzaG9wIiwiaWF0IjoxNzk2NTU4NDMxLCJleHAiOjE3OTY1NTg3MzEsImp0aSI6IlpHRmpMWFl4TFhabFkzUnZjaTA0TmkiLCJyZXEiOiJaazJoTjFRMGIzcDFtOHhZcTRjVDFnIiwic3RhdGUiOiJjNWQxZjJlN2E5YjRjM2QyZTFmMGE5YjgiLCJyZXN1bHQiOiJjb25maXJtZWQifQ.rUnow022L5-2x16LwYjqlpHJyJ6oa0GMlbDCJ5GsVgTbUND-S8oi2Taslsk72VPTjjYGU9ptdWuNiUSCLI5oNg"
+  },
+  {
+    "name": "result unknown",
+    "verdict": "invalid",
+    "reason": "result",
+    "now": 1796558400,
+    "expect": {
+      "issuer": "https://age.example.org/t/acme",
+      "app_id": "shop",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8"
+    },
+    "header": {
+      "alg": "ES256",
+      "typ": "dac-answer+jwt",
+      "kid": "acme-test-1"
+    },
+    "payload": {
+      "iss": "https://age.example.org/t/acme",
+      "aud": "shop",
+      "iat": 1796558400,
+      "exp": 1796558700,
+      "jti": "ZGFjLXYxLXZlY3Rvci04Ny",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8",
+      "result": "maybe"
+    },
+    "jws": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRhYy1hbnN3ZXIrand0Iiwia2lkIjoiYWNtZS10ZXN0LTEifQ.eyJpc3MiOiJodHRwczovL2FnZS5leGFtcGxlLm9yZy90L2FjbWUiLCJhdWQiOiJzaG9wIiwiaWF0IjoxNzk2NTU4NDAwLCJleHAiOjE3OTY1NTg3MDAsImp0aSI6IlpHRmpMWFl4TFhabFkzUnZjaTA0TnkiLCJyZXEiOiJaazJoTjFRMGIzcDFtOHhZcTRjVDFnIiwic3RhdGUiOiJjNWQxZjJlN2E5YjRjM2QyZTFmMGE5YjgiLCJyZXN1bHQiOiJtYXliZSJ9.zDIPDJOo6jXgT6Fj7Zz_4WfgIgpsmdRfLjAn61yVj1BhiFJeEH_bKBtVct94pAtcUUN49LNGKMhr9MNQcq1GFw"
+  },
+  {
+    "name": "result missing",
+    "verdict": "invalid",
+    "reason": "missing_claim",
+    "now": 1796558400,
+    "expect": {
+      "issuer": "https://age.example.org/t/acme",
+      "app_id": "shop",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8"
+    },
+    "header": {
+      "alg": "ES256",
+      "typ": "dac-answer+jwt",
+      "kid": "acme-test-1"
+    },
+    "payload": {
+      "iss": "https://age.example.org/t/acme",
+      "aud": "shop",
+      "iat": 1796558400,
+      "exp": 1796558700,
+      "jti": "ZGFjLXYxLXZlY3Rvci04OC",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8"
+    },
+    "jws": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRhYy1hbnN3ZXIrand0Iiwia2lkIjoiYWNtZS10ZXN0LTEifQ.eyJpc3MiOiJodHRwczovL2FnZS5leGFtcGxlLm9yZy90L2FjbWUiLCJhdWQiOiJzaG9wIiwiaWF0IjoxNzk2NTU4NDAwLCJleHAiOjE3OTY1NTg3MDAsImp0aSI6IlpHRmpMWFl4TFhabFkzUnZjaTA0T0MiLCJyZXEiOiJaazJoTjFRMGIzcDFtOHhZcTRjVDFnIiwic3RhdGUiOiJjNWQxZjJlN2E5YjRjM2QyZTFmMGE5YjgifQ.zP2Jx2RgasdyUKMGVTRkYYhQSjOMZr14mamD1STK4-xY4TCtpyN5fA1kNFAc1BEhO_Bg3D69kp51Ge_igwEh1g"
+  },
+  {
+    "name": "typ of a request",
+    "verdict": "invalid",
+    "reason": "typ",
+    "now": 1796558400,
+    "expect": {
+      "issuer": "https://age.example.org/t/acme",
+      "app_id": "shop",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8"
+    },
+    "header": {
+      "alg": "ES256",
+      "typ": "dac-request+jwt",
+      "kid": "acme-test-1"
+    },
+    "payload": {
+      "iss": "https://age.example.org/t/acme",
+      "aud": "shop",
+      "iat": 1796558400,
+      "exp": 1796558700,
+      "jti": "ZGFjLXYxLXZlY3Rvci04OS",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8",
+      "result": "confirmed"
+    },
+    "jws": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRhYy1yZXF1ZXN0K2p3dCIsImtpZCI6ImFjbWUtdGVzdC0xIn0.eyJpc3MiOiJodHRwczovL2FnZS5leGFtcGxlLm9yZy90L2FjbWUiLCJhdWQiOiJzaG9wIiwiaWF0IjoxNzk2NTU4NDAwLCJleHAiOjE3OTY1NTg3MDAsImp0aSI6IlpHRmpMWFl4TFhabFkzUnZjaTA0T1MiLCJyZXEiOiJaazJoTjFRMGIzcDFtOHhZcTRjVDFnIiwic3RhdGUiOiJjNWQxZjJlN2E5YjRjM2QyZTFmMGE5YjgiLCJyZXN1bHQiOiJjb25maXJtZWQifQ.AhyHRfzwuKpN-zceNsAzn5cX9XY_heIVvHYjUxjG3slMSwL37wsdgzLunY21_hohAHcWv1W3BOQpD7hzJTw2PA"
+  },
+  {
+    "name": "alg none",
+    "verdict": "invalid",
+    "reason": "alg",
+    "now": 1796558400,
+    "expect": {
+      "issuer": "https://age.example.org/t/acme",
+      "app_id": "shop",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8"
+    },
+    "header": {
+      "alg": "none",
+      "typ": "dac-answer+jwt",
+      "kid": "acme-test-1"
+    },
+    "payload": {
+      "iss": "https://age.example.org/t/acme",
+      "aud": "shop",
+      "iat": 1796558400,
+      "exp": 1796558700,
+      "jti": "ZGFjLXYxLXZlY3Rvci05MC",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8",
+      "result": "confirmed"
+    },
+    "jws": "eyJhbGciOiJub25lIiwidHlwIjoiZGFjLWFuc3dlcitqd3QiLCJraWQiOiJhY21lLXRlc3QtMSJ9.eyJpc3MiOiJodHRwczovL2FnZS5leGFtcGxlLm9yZy90L2FjbWUiLCJhdWQiOiJzaG9wIiwiaWF0IjoxNzk2NTU4NDAwLCJleHAiOjE3OTY1NTg3MDAsImp0aSI6IlpHRmpMWFl4TFhabFkzUnZjaTA1TUMiLCJyZXEiOiJaazJoTjFRMGIzcDFtOHhZcTRjVDFnIiwic3RhdGUiOiJjNWQxZjJlN2E5YjRjM2QyZTFmMGE5YjgiLCJyZXN1bHQiOiJjb25maXJtZWQifQ."
+  },
+  {
+    "name": "signed by the app key under the service kid",
+    "verdict": "invalid",
+    "reason": "signature",
+    "now": 1796558400,
+    "expect": {
+      "issuer": "https://age.example.org/t/acme",
+      "app_id": "shop",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8"
+    },
+    "header": {
+      "alg": "ES256",
+      "typ": "dac-answer+jwt",
+      "kid": "acme-test-1"
+    },
+    "payload": {
+      "iss": "https://age.example.org/t/acme",
+      "aud": "shop",
+      "iat": 1796558400,
+      "exp": 1796558700,
+      "jti": "ZGFjLXYxLXZlY3Rvci05MS",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8",
+      "result": "confirmed"
+    },
+    "jws": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRhYy1hbnN3ZXIrand0Iiwia2lkIjoiYWNtZS10ZXN0LTEifQ.eyJpc3MiOiJodHRwczovL2FnZS5leGFtcGxlLm9yZy90L2FjbWUiLCJhdWQiOiJzaG9wIiwiaWF0IjoxNzk2NTU4NDAwLCJleHAiOjE3OTY1NTg3MDAsImp0aSI6IlpHRmpMWFl4TFhabFkzUnZjaTA1TVMiLCJyZXEiOiJaazJoTjFRMGIzcDFtOHhZcTRjVDFnIiwic3RhdGUiOiJjNWQxZjJlN2E5YjRjM2QyZTFmMGE5YjgiLCJyZXN1bHQiOiJjb25maXJtZWQifQ.1DAba1fKNxegSlAaThaB1furnT3E4J3eJkg2wtvmXZ_1AsPuzgJFFtwTW-7anKohLXNOYfbfPIRBX18Zfh5n2Q"
+  },
+  {
+    "name": "kid not in the JWKS",
+    "verdict": "invalid",
+    "reason": "kid",
+    "now": 1796558400,
+    "expect": {
+      "issuer": "https://age.example.org/t/acme",
+      "app_id": "shop",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8"
+    },
+    "header": {
+      "alg": "ES256",
+      "typ": "dac-answer+jwt",
+      "kid": "acme-unknown"
+    },
+    "payload": {
+      "iss": "https://age.example.org/t/acme",
+      "aud": "shop",
+      "iat": 1796558400,
+      "exp": 1796558700,
+      "jti": "ZGFjLXYxLXZlY3Rvci05Mi",
+      "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
+      "state": "c5d1f2e7a9b4c3d2e1f0a9b8",
+      "result": "confirmed"
+    },
+    "jws": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRhYy1hbnN3ZXIrand0Iiwia2lkIjoiYWNtZS11bmtub3duIn0.eyJpc3MiOiJodHRwczovL2FnZS5leGFtcGxlLm9yZy90L2FjbWUiLCJhdWQiOiJzaG9wIiwiaWF0IjoxNzk2NTU4NDAwLCJleHAiOjE3OTY1NTg3MDAsImp0aSI6IlpHRmpMWFl4TFhabFkzUnZjaTA1TWkiLCJyZXEiOiJaazJoTjFRMGIzcDFtOHhZcTRjVDFnIiwic3RhdGUiOiJjNWQxZjJlN2E5YjRjM2QyZTFmMGE5YjgiLCJyZXN1bHQiOiJjb25maXJtZWQifQ.T-A0ZkzdeJ9fR5rIkpBwip2t0eNDO8QVe7tECn5pOakr9gjljuKakRbxkBB0HOx4yoEIv8W2OHMsmCXA-JbFng"
+  }
+]

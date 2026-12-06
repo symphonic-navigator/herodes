@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:dac:v1:schema:par-response",
+  "title": "DAC v1 pushed request response (5.1, status 201)",
+  "type": "object",
+  "properties": {
+    "request_uri": {
+      "description": "Single use, opaque.",
+      "type": "string",
+      "pattern": "^urn:dac:request:[A-Za-z0-9_-]+$"
+    },
+    "expires_in": {
+      "description": "Seconds; the request_uri lives at most 60 seconds.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 60
+    }
+  },
+  "required": ["request_uri", "expires_in"]
+}

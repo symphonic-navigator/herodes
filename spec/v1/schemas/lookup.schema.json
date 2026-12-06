@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:dac:v1:schema:lookup",
+  "title": "DAC v1 lookup (5.5)",
+  "description": "Payload of a JWS with typ \"dac-lookup+jwt\". Unknown claims are allowed and ignored (DAC 11).",
+  "type": "object",
+  "properties": {
+    "iss": {
+      "description": "The app_id (DAC 2).",
+      "type": "string",
+      "pattern": "^[a-z0-9-]{1,64}$"
+    },
+    "aud": {
+      "description": "The tenant's issuer, exactly (DAC 2, 5).",
+      "type": "string",
+      "pattern": "^https://"
+    },
+    "iat": {
+      "description": "NumericDate; not in the future (30 s skew).",
+      "type": "integer",
+      "minimum": 0
+    },
+    "exp": {
+      "description": "NumericDate; at most 120 s after iat (rule `lifetime`, not expressible here).",
+      "type": "integer",
+      "minimum": 0
+    },
+    "jti": {
+      "description": "16 to 64 characters of base64url, unique per app.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{16,64}$"
+    },
+    "subject": {
+      "description": "A normalised subject (DAC 3): <type>:<value>, at most 320 bytes of UTF-8. Byte length and lower-case email addresses are checked by rule `subject`.",
+      "type": "string",
+      "maxLength": 320,
+      "pattern": "^(?:email|account|[a-z0-9-]{1,32}):[\\s\\S]*\\S$"
+    }
+  },
+  "required": ["iss", "aud", "iat", "exp", "jti", "subject"]
+}

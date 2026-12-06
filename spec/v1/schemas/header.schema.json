@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:dac:v1:schema:header",
+  "title": "DAC v1 JWS protected header",
+  "description": "Header of every DAC message (DAC 4.1, 5). Keys are never taken from a header, and v1 defines no critical extension, so any `crit` is unknown. Whether `typ` is the one expected for the message is checked by rule `typ`.",
+  "type": "object",
+  "properties": {
+    "alg": {
+      "const": "ES256"
+    },
+    "typ": {
+      "enum": [
+        "dac-request+jwt",
+        "dac-redeem+jwt",
+        "dac-lookup+jwt",
+        "dac-delete+jwt",
+        "dac-answer+jwt"
+      ]
+    },
+    "kid": {
+      "type": "string",
+      "minLength": 1
+    },
+    "jwk": false,
+    "jku": false,
+    "x5u": false,
+    "x5c": false,
+    "crit": false
+  },
+  "required": ["alg", "typ", "kid"]
+}
