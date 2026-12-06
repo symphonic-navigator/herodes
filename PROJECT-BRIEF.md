@@ -1,6 +1,6 @@
 # Herodes — Project Brief
 
-Status: draft v0.6, 2026-12-06, awaiting Chris's review
+Status: draft v0.7, 2026-12-06, open questions settled with Chris (section 9)
 Audience: a Claude Code session that will brainstorm the remaining details, write the spec and plan, and build test-first.
 
 ## 1. What this is
@@ -15,7 +15,7 @@ Decided by Chris: from 2027 he expects every service he operates to need age ver
 
 It is also a protest. The blocking page tells visitors plainly that harmless products are closed to under-18s because of the regulation. Hence the name: Herod, the biblical figure. Chris chose it deliberately and explicitly; the README opens with the reason. Do not soften or rename it.
 
-Chris also sees a chance that the contract between apps and Herodes becomes a de facto standard for small providers. That is why the contract is specified separately, versioned, and licensed permissively (section 4).
+Chris also sees a chance that the contract between apps and Herodes becomes a de facto standard for small providers. That is why the contract is specified separately, versioned, and licensed permissively (section 4). The contract has its own neutral name: **Delegated Age Check (DAC)**. Decided by Chris: it describes the architecture (the app delegates the age check) instead of inventing a brand, works for thresholds other than 18, and does not collide with existing efforts (OpenAge/AgeKey, AAVP, the IETF age-arch draft). The service stays Herodes.
 
 ## 2. Goals, non-goals, anti-goals
 
@@ -46,15 +46,17 @@ Chris also sees a chance that the contract between apps and Herodes becomes a de
 
 ### 3.1 The flow
 
-1. The app redirects the person to Herodes with a signed request (app id, return URL, state).
+1. The app redirects the person to Herodes with a signed request (app id, return URL, state). Herodes first shows the app's blocking page (3.6).
 2. Herodes needs an identifier for the person. Two ways:
    - **Herodes confirms it:** it asks for the email address and sends a one-time code.
    - **The app vouches for it:** the signed request carries an identifier the app has already established, and Herodes asks nothing. This covers apps whose users sign in with Google or another OAuth provider (the provider has confirmed the email) and apps that confirm emails themselves.
 3. Already confirmed for this tenant: straight back to the app with a signed answer.
 4. Otherwise Herodes shows the methods of the profile the app named (3.5). The person picks one.
-5. Herodes hands over to the proof source: a QR code or deep link for a wallet, a redirect to the hosted flow for Yoti or Didit. The person never returns to the app in between; the proof source returns them to Herodes, and reports the result to Herodes server to server.
+5. Herodes hands over to the proof source: a QR code or deep link for a wallet (both offered, see below), a redirect to the hosted flow for Yoti or Didit. The person never returns to the app in between; the proof source returns them to Herodes, and reports the result to Herodes server to server.
 6. Herodes stores the result and redirects to the app's return URL with a signed answer.
 7. The app can ask again later, server to server, whether an email address is confirmed.
+
+**Wallet flow on one device or two.** Decided by Chris: v1 offers both the same-device flow (deep link) and the cross-device flow (QR code). The device only picks which one is shown first: the deep link on a phone, the QR code on a desktop; the other is always offered as a link below. Why: nobody loses access because a guess about their device was wrong, and the verifier backend is expected to support both (confirm in section 7).
 
 The app therefore knows exactly two URLs: Herodes' start address and its own return URL. All provider-specific return and webhook URLs belong to Herodes and its drivers.
 
@@ -102,6 +104,13 @@ In both cases the order is: the app signs the person in or collects the sign-up,
 
 Only `confirmed` or `not_confirmed`, plus the echoed state and a timestamp, signed. No reason, no method, no threshold. Decided by Chris: no app should ever know that a child is behind an address.
 
+Format, decided by Chris:
+
+- The answer is a compact JWS signed with **ES256**, one signing key per tenant, public keys as a JWKS at a fixed `/.well-known/` address. Why ES256: every JWT library in every language supports it; EdDSA still needs extra packages in some ecosystems.
+- Claims: `iss`, `aud` (the app id), `iat`, `exp`, `jti`, `state`, `result`. Nothing else.
+- Lifetime **5 minutes**, single use: the app checks `state` and rejects a `jti` it has seen. Lasting knowledge comes from the lookup, not from keeping answers.
+- The **server-to-server lookup takes the typed identifier itself**, in a request signed by the app, and returns a signed answer of the same shape. Why not a value derived by the client: Herodes needs the identifier for its own Argon2id derivation with the tenant secret anyway, and a client-side hash would only add a new value that is comparable across tenants and weaker than the server's derivation.
+
 ### 3.4 Abuse and cost protection
 
 Decided by Chris:
@@ -112,7 +121,7 @@ Decided by Chris:
 
 Per tenant, both configurable:
 
-- **Cost cap** (Chris's default): a daily and monthly ceiling on paid verifications. When reached, only free methods are offered, for everyone, until the window resets. No extra mark on individuals.
+- **Cost cap** (Chris's default): a daily and monthly ceiling on paid verifications. When reached, only free methods are offered, for everyone, until the window resets. No extra mark on individuals. Decided by Chris: the cap counts verifications, not money, and is a **required setting** for every paid driver; a paid driver without a cap is not loaded (fail closed). The example configuration shows 20 per day and 300 per month. Why: no built-in number fits every contract, provider prices change, and an operator should never learn the cap from an invoice.
 - **Longer block for paid methods after a failure** (off by default; another operator may prefer it): after "not old enough", paid methods stay unavailable for that email for a configurable period, while free methods return after 24 hours. Price: a weak "someone failed here before" mark lives longer.
 
 Also per tenant, off by default: **re-verification period** for confirmed records. Reason for having the switch: email addresses get reassigned, and regulation may demand it later.
@@ -133,14 +142,16 @@ A possible later driver with the `declared` label is the age range some sign-in 
 
 Example profiles to ship in the documentation, matching what Chris intends for his own apps: `eu` (wallet and EU age verification app, a commercial provider as the alternative) and `commercial-only` (for places where only a commercial provider applies). Which visitor gets which profile, or none, is decided by the app.
 
-### 3.6 The reference client and the two blocking pages
+### 3.6 The two blocking pages
 
-The reference client (section 4) shows a blocking page before sending the person to Herodes. One configuration value picks the text:
+Herodes shows a blocking page as the first step of the flow. Decided by Chris: the variant is chosen **per app in Herodes**, because one installation serves several apps with different needs. It is a setting in the app's configuration in Herodes, and the signed request may override it. The reference client only redirects. One value picks the text:
 
 - `MALICIOUS_COMPLIANCE: true` — for harmless products: the product itself would be no problem, but EU regulation makes offering it to under-18s too complicated, so even this is 18+ only.
 - `MALICIOUS_COMPLIANCE: false` — for products with content or functions that really are age-restricted: and here too, everything under 18 is too risky for us.
 
-The page names the regulation concretely and stays factual; the bite is in the fact, not in the wording. Draft the copy and show it to Chris before it ships. The variable name stays as written.
+The page names the regulation concretely and stays factual; the bite is in the fact, not in the wording. The regulation is a placeholder per tenant, defaulting to the EU Digital Services Act (Article 28) and the Commission's guidelines on the protection of minors, so operators elsewhere can name their own law. The variable name stays as written.
+
+The copy for both blocking pages and all hosted pages is in `docs/copy.md`. Chris accepted the draft; it gets a final polish before the first release. One claim in it (each method reveals only whether the person is 18 or older) depends on the provider findings in section 7.
 
 ## 4. Approaches considered
 
@@ -161,14 +172,14 @@ The page names the regulation concretely and stays factual; the bite is in the f
 TypeScript monorepo, pnpm workspaces. Suggested layout; the builder may adjust names:
 
 ```
-spec/                 the contract: versioned document, JSON schemas, test vectors   (MIT)
-packages/client/      reference client for apps, incl. the blocking page             (MIT)
+spec/                 the DAC contract: versioned document, JSON schemas, vectors    (MIT)
+packages/client/      reference client for apps                                      (MIT)
 packages/core/        flow, storage, profiles, rate limiting, cost cap               (AGPL-3.0-or-later)
 packages/driver-eudi/         wallet + EU age verification app                       (AGPL)
 packages/driver-yoti/                                                                (AGPL)
 packages/driver-didit/                                                               (AGPL)
 packages/driver-mock/         always-pass / always-fail, for tests and local runs    (AGPL)
-apps/server/          the deployable service incl. the hosted pages                  (AGPL)
+apps/server/          the deployable service incl. hosted and blocking pages         (AGPL)
 apps/example-app/     a tiny app using the client, both blocking-page variants       (MIT)
 ```
 
@@ -212,10 +223,12 @@ This brief was written from a strategy conversation. These points were **not** c
 - Have the cryptographic design (key derivation, record format, signing) reviewed independently before the first release.
 - Open the pull request yourself when a unit is ready and green. Merging, tagging and deploying are Chris's.
 
-## 9. Open for the brainstorm
+## 9. Settled in the brainstorm (2026-12-06)
 
-1. A neutral name for the contract itself, if it is to be adopted by others (the service stays Herodes).
-2. Exact answer format and lifetime of the signed answer; whether the server-to-server lookup takes the identifier or a value derived by the client.
-3. Wallet flow on one device versus two (QR code on desktop, deep link on phone).
-4. Copy for the two blocking pages and for the hosted pages.
-5. Cost-cap defaults.
+1. Contract name: Delegated Age Check (DAC). See section 1.
+2. Answer format: ES256 JWS, 5 minutes, single use; the lookup takes the typed identifier. See 3.3.
+3. Wallet flow: both same-device and cross-device; the device picks the default. See 3.1.
+4. Copy: `docs/copy.md`, accepted as a draft; the blocking-page variant is chosen per app in Herodes. See 3.6.
+5. Cost cap: required per paid driver, counted in verifications, example 20 per day and 300 per month. See 3.4.
+
+Nothing is open. Next step per section 8: spec.
