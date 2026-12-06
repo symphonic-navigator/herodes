@@ -122,6 +122,7 @@ export type EmailNotice =
   | 'expired_code'
   | 'exhausted'
   | 'codes_used_up'
+  | 'delete_codes_used_up'
   | 'rate_limited';
 
 export interface MethodChoice {
@@ -177,6 +178,8 @@ export interface FlowDeps {
   limiter: RateLimiter;
   costs: CostCap;
   stats: Stats;
+  /** Told when a statistics write fails; the server logs the class only. */
+  onStatsError?: (err: unknown) => void;
 }
 
 /** The flow ended (or vanished) while this request was working on it. */
@@ -244,8 +247,25 @@ export class FlowEngine {
     return seconds(this.deps.clock);
   }
 
-  private count(tenant: Tenant, app: string, event: StatEvent): Promise<void> {
-    return this.deps.stats.count(tenant.id, app, event, this.now());
+  /** Statistics are best effort: a failed count never breaks a flow (5.6). */
+  private async count(tenant: Tenant, app: string, event: StatEvent): Promise<void> {
+    try {
+      await this.deps.stats.count(tenant.id, app, event, this.now());
+    } catch (e) {
+      this.deps.onStatsError?.(e);
+    }
+  }
+
+  /**
+   * Counts an event at most once per flow, also under a double submit: an
+   * atomic marker in Redis, named by the flow handle, decides who counts.
+   */
+  private async countOnce(tenant: Tenant, l: Loaded, event: StatEvent): Promise<void> {
+    const key = `${tenant.prefix}st:${flowHandle(l.secret)}:${event}`;
+    const ttl = (FLOW_LIFETIME_SECONDS + FLOW_GRACE_SECONDS) * 1000;
+    if ((await this.deps.redis.set(key, '1', 'PX', ttl, 'NX')) === 'OK') {
+      await this.count(tenant, l.app.id, event);
+    }
   }
 
   /**
@@ -424,13 +444,13 @@ export class FlowEngine {
   /** `entering`: the flow just reached the method choice, so a reached cap is counted once (5.6). */
   private async methodsPage(tenant: Tenant, l: Loaded, entering = false): Promise<FlowView> {
     const { main, fallback, capped } = await this.offered(tenant, l);
-    if (entering && capped) await this.count(tenant, l.app.id, 'cap_reached');
+    if (entering && capped) await this.countOnce(tenant, l, 'cap_reached');
     if (main.length + fallback.length === 0) {
       // S8: nobody is locked out silently.
       if (l.flow.step !== 'no_method') {
         l.flow.step = 'no_method';
         await this.save(tenant, l);
-        await this.count(tenant, l.app.id, 'no_method');
+        await this.countOnce(tenant, l, 'no_method');
       }
       return this.page(tenant, l, 'no_method');
     }
@@ -531,6 +551,8 @@ export class FlowEngine {
       }
       // Spec 5.1: per client address and per address, across every flow and the deletion page.
       if (!(await codeAllowed(this.deps.limiter, tenant, subject, client, this.now()))) {
+        // Refused by the limit, not sent: it does not use up one of the flow's codes.
+        await this.deps.redis.decr(sendsKey);
         return flow.step === 'code'
           ? this.codePage(tenant, l, 'rate_limited')
           : this.emailPage(tenant, l, 'rate_limited');
@@ -699,7 +721,7 @@ export class FlowEngine {
       tenant.methods.get(method)?.paid &&
       !(await this.deps.costs.tryReserve(tenant, driverId, this.now()))
     ) {
-      await this.count(tenant, l.app.id, 'cap_reached');
+      await this.countOnce(tenant, l, 'cap_reached');
       l.flow.step = 'methods';
       await this.save(tenant, l);
       return this.methodsPage(tenant, l);
@@ -877,7 +899,6 @@ export class FlowEngine {
     await redis.del(this.outcomeKey(tenant, l.secret));
     if (deleted !== 1) return this.invalid(tenant);
     await onClaimed?.();
-    await this.count(tenant, l.app.id, result);
     const answer = await signAnswer(tenant.signer, {
       iss: tenant.issuer,
       aud: l.app.id,
@@ -887,6 +908,7 @@ export class FlowEngine {
       result,
     });
     const code = await issueCode(redis, tenant, l.app.id, answer, this.now());
+    await this.count(tenant, l.app.id, result);
     return {
       kind: 'redirect',
       location: returnWithCode(l.flow.returnUri, code),

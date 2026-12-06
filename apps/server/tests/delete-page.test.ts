@@ -5,7 +5,14 @@
 // the code (M5); the code limits are shared with the flows (5.1).
 
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { browser, type Harness, lastMailedCode, startHarness, vouchedFlow } from './harness.js';
+import {
+  browser,
+  type Harness,
+  lastMailedCode,
+  startFlow,
+  startHarness,
+  vouchedFlow,
+} from './harness.js';
 
 let h: Harness;
 beforeAll(async () => {
@@ -135,12 +142,32 @@ describe('hosted deletion (spec 5.7)', () => {
     expect(res.status).toBe(404);
   });
 
-  test('a deletion does not touch a running flow in another tab', async () => {
-    const run = await vouchedFlow(h, 'email:tab@example.org', 'mock:pass');
-    expect(run.result).toBe('confirmed');
+  test('a deletion does not touch a running flow in the same browser', async () => {
+    const run = await startFlow(h, { subject: 'email:tab@example.org' });
+    const flowCookie = run.b.cookie();
+    expect(flowCookie).toStartWith('__Host-f=');
     const b = browser(h, '192.0.2.4');
-    b.setCookie('__Host-f=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA');
+    b.setCookie(flowCookie);
     const res = await b.post('/t/acme/delete/email', { email: 'tab@example.org' });
     expect(res.headers.get('set-cookie')).toStartWith('__Host-d=');
+    await b.post('/t/acme/delete/code', { code: lastMailedCode(h, 'tab@example.org') as string });
+    // The flow goes on as if nothing happened.
+    const page = await (await run.b.post('/t/acme/f/continue')).text();
+    expect(page).toContain('name="method"');
+  });
+
+  test('a refused send for another address keeps the running deletion', async () => {
+    const b = browser(h, '192.0.2.5');
+    await b.post('/t/acme/delete/email', { email: 'keep-me@example.org' });
+    const cookie = b.cookie();
+    const refused = await b.post('/t/acme/delete/email', { email: 'not an address' });
+    expect(refused.headers.get('set-cookie')).toBeNull();
+    h.failMail(true);
+    const failed = await b.post('/t/acme/delete/email', { email: 'other-one@example.org' });
+    h.failMail(false);
+    expect(failed.headers.get('set-cookie')).toBeNull();
+    expect(b.cookie()).toBe(cookie);
+    const code = lastMailedCode(h, 'keep-me@example.org') as string;
+    expect(await (await b.post('/t/acme/delete/code', { code })).text()).toContain('Deleted.');
   });
 });

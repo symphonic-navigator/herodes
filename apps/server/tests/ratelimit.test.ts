@@ -6,6 +6,7 @@
 
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { DEFAULT_RATE_LIMITS } from '@herodes/core';
+import { addressKey } from '../src/limits.js';
 import {
   browser,
   type Harness,
@@ -180,12 +181,77 @@ describe('rate limits (spec 5.1)', () => {
     expect(lastMailedCode(h, 'many99@example.org')).toBeNull();
   });
 
+  test('per app, token: over the limit is 429 slow_down', async () => {
+    nextHour();
+    const fake = (i: number) => `${'A'.repeat(42)}${i}`;
+    const expectRun = { requestJti: 'jti-that-does-not-exist', state: 'state-for-token-limit' };
+    for (let i = 0; i < 5; i++) {
+      await expect(h.client.redeem(fake(i), expectRun)).rejects.toMatchObject({
+        status: 400,
+        error: 'invalid_request',
+      });
+    }
+    await expect(h.client.redeem(fake(5), expectRun)).rejects.toMatchObject({
+      status: 429,
+      error: 'slow_down',
+    });
+  });
+
+  test('the waiting page poll counts against the API limit, not the browser one', async () => {
+    nextHour();
+    const b = browser(h, '203.0.113.90');
+    for (let i = 0; i < 100; i++) expect((await b.get('/t/acme/f/status')).status).toBe(200);
+    expect((await b.get('/t/acme/f')).status).toBe(400);
+  });
+
+  test('IPv6 clients are counted by their /64', async () => {
+    nextHour();
+    for (let i = 0; i < 60; i++) {
+      expect((await browser(h, `2001:db8:7:7::${i.toString(16)}`).get('/t/acme/f')).status).toBe(
+        400,
+      );
+    }
+    expect((await browser(h, '2001:db8:7:7:ffff::1').get('/t/acme/f')).status).toBe(429);
+    expect((await browser(h, '2001:db8:7:8::1').get('/t/acme/f')).status).toBe(400);
+  });
+
+  test('address keys: IPv4 as is, IPv4-mapped as IPv4, IPv6 by /64', () => {
+    expect(addressKey('203.0.113.5')).toBe('203.0.113.5');
+    expect(addressKey('::ffff:203.0.113.5')).toBe('203.0.113.5');
+    expect(addressKey('2001:db8:1:2:3:4:5:6')).toBe('2001:db8:1:2::/64');
+    expect(addressKey('2001:0DB8:0001:0002:ffff::1')).toBe('2001:db8:1:2::/64');
+    expect(addressKey('[2001:db8:1:2::1]')).toBe('2001:db8:1:2::/64');
+    expect(addressKey('2001:db8::1')).toBe('2001:db8:0:0::/64');
+    expect(addressKey('unknown')).toBe('unknown');
+  });
+
+  test("a code refused by the limit does not use up one of the flow's three codes", async () => {
+    nextHour();
+    h.clock.advance(55 * 60_000); // near the end of the hour, so the next one comes within the flow's life
+    const address = 'refused-twice@example.org';
+    for (let i = 0; i < 3; i++)
+      expect((await codeFlow(`192.0.2.${i + 50}`, address)).mailed).toBe(true);
+    const r = await codeFlow('192.0.2.60', address);
+    expect(r.page).toContain(RATE_LIMITED);
+    for (let i = 0; i < 3; i++) await r.run.b.post('/t/acme/f/email', { email: address });
+    h.clock.advance(6 * 60_000);
+    const res = await r.run.b.post('/t/acme/f/email', { email: 'another-one@example.org' });
+    expect(await res.text()).toContain('Check your inbox');
+  });
+
   test('no Redis key holds a client address, an email address or an app id in clear', async () => {
     const keys = await h.rawRedis.keys(`${h.redisPrefix}*`);
     const limiterKeys = keys.filter((k) => k.includes(':rl:'));
     expect(limiterKeys.length).toBeGreaterThan(0);
     for (const k of keys) {
-      for (const needle of ['203.0.113', '198.51.100', '192.0.2', 'example.org', ':shop:']) {
+      for (const needle of [
+        '203.0.113',
+        '198.51.100',
+        '192.0.2',
+        '2001:db8',
+        'example.org',
+        ':shop:',
+      ]) {
         expect(k).not.toContain(needle);
       }
     }

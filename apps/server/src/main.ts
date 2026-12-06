@@ -41,7 +41,14 @@ async function serve(env: Env): Promise<number> {
   const mongoUrl = readUrl(env, 'HERODES_MONGO_URL');
   const redis = connectRedis(readUrl(env, 'HERODES_REDIS_URL'));
   const { db } = await connectDb(mongoUrl);
-  const core = await Core.create({ config, drivers, redis, db, mailer: smtpMailers() });
+  const core = await Core.create({
+    config,
+    drivers,
+    redis,
+    db,
+    mailer: smtpMailers(),
+    onStatsError: (err) => logError('stats', err),
+  });
   const app = createApp({ version, core, trustProxy: env.HERODES_TRUST_PROXY === 'true' });
   if (mockEnabled(env)) logStatic('mock driver enabled: for development only, it confirms anyone');
   const server = Bun.serve({

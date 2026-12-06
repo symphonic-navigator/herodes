@@ -62,6 +62,7 @@ export const COPY = {
     expired_code: 'This code has expired. Send a new one.',
     exhausted: 'Too many wrong tries. Send a new code.',
     codes_used_up: 'We have sent you enough codes for this check. Go back and try again later.',
+    delete_codes_used_up: 'We have sent you enough codes for now. Please try again later.',
     rate_limited: "We can't send more codes right now. Please try again in an hour.",
   } satisfies Record<EmailNotice, string>,
   methods: {

@@ -35,6 +35,8 @@ export interface CoreDeps {
   hooks?: DeriveHooks;
   /** The mailer for a tenant's code mails (spec 5.2). */
   mailer: (tenant: Tenant) => Mailer;
+  /** Told when a statistics write fails (statistics are best effort). */
+  onStatsError?: (err: unknown) => void;
 }
 
 export class Core {
@@ -56,6 +58,7 @@ export class Core {
     clock: Clock,
     hooks: DeriveHooks,
     mailer: (tenant: Tenant) => Mailer,
+    private readonly onStatsError: ((err: unknown) => void) | undefined,
   ) {
     this.#redis = redis;
     this.clock = clock;
@@ -74,6 +77,7 @@ export class Core {
       limiter,
       costs: this.costs,
       stats: this.stats,
+      ...(onStatsError ? { onStatsError } : {}),
     });
     this.deletions = new DeletionEngine({ redis, clock, derive, mailer, limiter });
   }
@@ -86,6 +90,7 @@ export class Core {
       deps.clock ?? systemClock,
       deps.hooks ?? {},
       deps.mailer,
+      deps.onStatsError,
     );
     await core.costs.init();
     await core.stats.init();
@@ -165,8 +170,12 @@ export class Core {
   async lookup(tenant: Tenant, raw: string): Promise<string> {
     const { app, claims } = await verifyAppMessage(tenant, this.#redis, raw, 'lookup', this.now());
     await this.limit(tenant, 'lookup', app.id);
-    await this.stats.count(tenant.id, app.id, 'lookup', this.now());
     const result = await lookup(this.#derive, tenant, app.id, claims.subject as string, this.now());
+    try {
+      await this.stats.count(tenant.id, app.id, 'lookup', this.now());
+    } catch (e) {
+      this.onStatsError?.(e);
+    }
     return signAnswer(tenant.signer, {
       iss: tenant.issuer,
       aud: app.id,

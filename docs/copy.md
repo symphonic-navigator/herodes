@@ -58,6 +58,7 @@ Shown above the field on the email or code page:
 - This code has expired. Send a new one.
 - Too many wrong tries. Send a new code.
 - We have sent you enough codes for this check. Go back and try again later. *(all codes used, none pending)*
+- We have sent you enough codes for now. Please try again later. *(deletion page: all codes of this deletion used; it has no Back link)*
 - We can't send more codes right now. Please try again in an hour. *(the per-address or per-client code limit of spec 5.1, across all checks and deletions; one notice for both, so it does not say which)*
 
 ### Code mail

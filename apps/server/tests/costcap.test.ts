@@ -113,14 +113,20 @@ describe('cost cap (spec 5.4)', () => {
   });
 
   test('a refused month reservation does not use up the day', async () => {
-    h.clock.set(at('2027-01-31T12:00:00Z'));
     const tenant = h.core.tenant('acme');
     if (!tenant) throw new Error('no tenant');
+    // Fill June 2027 to 300 over 15 days, then try on the 30th.
+    for (let d = 1; d <= 15; d++) {
+      h.clock.set(at(`2027-06-${String(d).padStart(2, '0')}T12:00:00Z`));
+      await fill(20);
+    }
+    h.clock.set(at('2027-06-30T12:00:00Z'));
     const now = Math.floor(h.clock.now() / 1000);
+    expect(await h.core.costs.tryReserve(tenant, 'mock', now)).toBe(false);
     expect(await h.core.costs.tryReserve(tenant, 'mock', now)).toBe(false);
     const day = await h.db
       .collection('costs')
-      .findOne({ _id: `acme:mock:d:2027-01-31` as unknown as never });
+      .findOne({ _id: `acme:mock:d:2027-06-30` as unknown as never });
     expect(day?.n ?? 0).toBe(0);
   });
 
@@ -155,9 +161,16 @@ describe('cost cap (spec 5.4)', () => {
     const page = await (await run.b.post('/t/acme/f/continue')).text();
     expect(page).toContain('We can&#x27;t check your age right now.');
     expect(await statCount('no_method')).toBe(before + 1);
-    // A reload does not count again.
+    // A reload does not count again, nor does a double submit of another flow.
     await run.b.get('/t/acme/f');
     expect(await statCount('no_method')).toBe(before + 1);
+    const twice = await startFlow(h, {
+      subject: 'email:nothing2@example.org',
+      profile: 'paid-only',
+    });
+    await Promise.all([twice.b.post('/t/acme/f/continue'), twice.b.post('/t/acme/f/continue')]);
+    await twice.b.get('/t/acme/f');
+    expect(await statCount('no_method')).toBe(before + 2);
     const code = codeFrom(await run.b.post('/t/acme/f/back'));
     expect(await h.client.redeem(code as string, run)).toBe('not_confirmed');
   });

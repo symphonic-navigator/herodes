@@ -116,35 +116,40 @@ export class DeletionEngine {
       setCookie = fresh.text;
       state = { v: 1, email: subject, eid: '', started: now };
     }
-    const withCookie = setCookie ? { setCookie } : {};
+    // A refusal keeps the running deletion: the cookie changes only once a new one is stored.
+    const refuse = (notice: EmailNotice): FlowView =>
+      running && running.state.email === subject && state.ecode
+        ? this.codePage(tenant, state, notice)
+        : this.view(tenant, 'delete_email', { notice });
     const sendsKey = `${tenant.prefix}ds:${flowHandle(secret)}`;
     const sends = await this.deps.redis.incr(sendsKey);
     if (sends === 1) await this.deps.redis.pexpire(sendsKey, DELETION_SECONDS * 1000);
     if (sends > EMAIL_SENDS_PER_FLOW) {
-      return state.ecode
-        ? { ...this.codePage(tenant, state, 'too_many_codes'), ...withCookie }
-        : this.view(tenant, 'delete_email', { notice: 'codes_used_up', ...withCookie });
+      return refuse(state.ecode ? 'too_many_codes' : 'delete_codes_used_up');
     }
     if (!(await codeAllowed(this.deps.limiter, tenant, subject, client, now))) {
-      return state.ecode
-        ? { ...this.codePage(tenant, state, 'rate_limited'), ...withCookie }
-        : this.view(tenant, 'delete_email', { notice: 'rate_limited', ...withCookie });
+      await this.deps.redis.decr(sendsKey);
+      return refuse('rate_limited');
     }
     const code = newEmailCode();
     const mail = deleteMail(tenant.config.operator, code);
     try {
       await this.deps.mailer(tenant).send(addressOf(subject), mail.subject, mail.text);
     } catch {
-      return state.ecode
-        ? { ...this.codePage(tenant, state, 'send_failed'), ...withCookie }
-        : this.view(tenant, 'delete_email', { notice: 'send_failed', ...withCookie });
+      return refuse('send_failed');
     }
+    const ttl = this.ttl(state);
+    if (ttl <= 0) return this.view(tenant, 'delete_email', { notice: 'expired_code' });
     state.ecode = code;
     state.eexp = this.now() + EMAIL_CODE_SECONDS;
     state.eid = toBase64Url(crypto.getRandomValues(new Uint8Array(12)));
-    const ttl = (state.started + DELETION_SECONDS - this.now()) * 1000;
     await putSealed(this.deps.redis, tenant, 'del', secret, state, ttl);
-    return { ...this.codePage(tenant, state), ...withCookie };
+    return { ...this.codePage(tenant, state), ...(setCookie ? { setCookie } : {}) };
+  }
+
+  /** What is left of a deletion's life, in milliseconds. */
+  private ttl(state: DeletionState): number {
+    return (state.started + DELETION_SECONDS - this.now()) * 1000;
   }
 
   /** "Confirm": once the code matches, derive and delete; "Deleted." either way. */
@@ -163,8 +168,8 @@ export class DeletionEngine {
       if (attempts >= EMAIL_CODE_ATTEMPTS) {
         delete state.ecode;
         delete state.eexp;
-        const ttl = (state.started + DELETION_SECONDS - this.now()) * 1000;
-        await putSealed(this.deps.redis, tenant, 'del', secret, state, ttl, 'XX');
+        const ttl = this.ttl(state);
+        if (ttl > 0) await putSealed(this.deps.redis, tenant, 'del', secret, state, ttl, 'XX');
         return this.codePage(tenant, state, 'exhausted');
       }
       return this.codePage(tenant, state, 'wrong_code');
@@ -181,8 +186,8 @@ export class DeletionEngine {
     } catch (e) {
       if (e instanceof Busy) {
         // Nothing was deleted: put the deletion back so the person can confirm again.
-        const ttl = (state.started + DELETION_SECONDS - this.now()) * 1000;
-        await putSealed(this.deps.redis, tenant, 'del', secret, state, ttl);
+        const ttl = this.ttl(state);
+        if (ttl > 0) await putSealed(this.deps.redis, tenant, 'del', secret, state, ttl);
         return this.view(tenant, 'busy');
       }
       throw e;

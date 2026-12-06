@@ -177,7 +177,8 @@ Milestone 7 added the rows for the API (DAC 8 asks for limits on every endpoint 
 
 - Over a limit, the API answers `429 {"error":"slow_down"}` (DAC 5.1) and a browser gets a static page (HTTP 429, "Too many requests.", no link, no detail). Per-app limits are counted after the app's signature is verified, so they name the app the message proves.
 - The code limits are one counter per address and one per client address for every flow and the deletion page together, checked before the mail is sent and after the flow's own limit (3 codes per flow). Over either, the page shows one notice ("We can't send more codes right now"), so it does not tell which limit, or whether others asked for codes to that address.
-- The client address is the socket's, or with `HERODES_TRUST_PROXY=true` (behind a reverse proxy only) the right-most `X-Forwarded-For` entry, the one the proxy added. It is used only as a counter key, under the HMAC above.
+- The client address is the socket's, or with `HERODES_TRUST_PROXY=true` (behind a reverse proxy only) the right-most `X-Forwarded-For` entry, the one the proxy added. It is used only as a counter key, under the HMAC above: IPv4 as is (IPv4-mapped IPv6 too), IPv6 by its /64, because one host usually holds a whole /64. With more than one proxy in front (a CDN before Traefik), the right-most entry is the inner proxy's view of the outer one, and all clients share one counter: v1 assumes exactly one proxy.
+- The HMAC key lives in the memory of one process: a restart starts a new key and so empties every window, and two replicas would each count apart (every limit times the replica count). v1 runs one instance; a shared, daily derived key is the way out if that changes.
 
 ### 5.2 Email codes (S1)
 
@@ -194,7 +195,7 @@ Required for every paid method (`paid: true`): `perDay` and `perMonth` counts of
 - Counted when Herodes creates a paid session at the proof source, because that is what providers bill.
 - Counters live in MongoDB (`costs`, per tenant, driver and window): they must survive restarts, otherwise a restart resets the month. They hold counts only.
 - When the cap is reached, paid methods are left out for everyone until the window resets. No mark on individuals.
-- Milestone 7 details: the cap is required for **every driver that offers a paid method**, whether a profile uses one or not. The session is reserved against both windows (MongoDB `$inc` guarded by the cap, `costs` documents `{ _id: "<tenant>:<driver>:d:<YYYY-MM-DD>" | "…:m:<YYYY-MM>", n, x }`) right before the driver starts it; a reservation refused because someone else took the last one sends the person back to the method choice without that method. A reservation stays counted when the driver then fails, because the provider may bill it. A flow already past the choice finishes after its window closes. The statistic `cap_reached` counts flows that met a reached cap (on reaching the method choice, and on a refused reservation).
+- Milestone 7 details: the cap is required for **every driver that offers a paid method**, whether a profile uses one or not. The session is reserved against both windows (MongoDB `$inc` guarded by the cap, `costs` documents `{ _id: "<tenant>:<driver>:d:<YYYY-MM-DD>" | "…:m:<YYYY-MM>", n, x }`) right before the driver starts it; a reservation refused because someone else took the last one sends the person back to the method choice without that method. A reservation stays counted when the driver then fails, because the provider may bill it. A flow already past the choice finishes after its window closes. The statistic `cap_reached` counts flows that met a reached cap (on reaching the method choice, and on a refused reservation), at most once per flow.
 
 ### 5.5 Nobody locked out silently (S8)
 
@@ -202,7 +203,7 @@ When no method remains (cap reached and no free method, or every method unavaila
 
 ### 5.6 Statistics instead of metrics
 
-There is no metrics endpoint: counting per request is logging. MongoDB `stats` holds aggregate daily counts per tenant and app: flows started, confirmed, not confirmed, lookups, `no_method`, cap reached. No identifiers, no client addresses. `herodes stats` prints them. Kept 400 days.
+There is no metrics endpoint: counting per request is logging. MongoDB `stats` holds aggregate daily counts per tenant and app: flows started, confirmed, not confirmed, lookups, `no_method`, cap reached. No identifiers, no client addresses. `herodes stats` prints them. Kept 400 days. Statistics are best effort: a failed write is logged by class and never breaks a flow; `cap_reached` and `no_method` count at most once per flow (an atomic marker in Redis), `confirmed` and `not_confirmed` once the code is issued, `lookup` after the lookup succeeded.
 
 ### 5.7 Deletion
 
