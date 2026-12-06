@@ -1,0 +1,110 @@
+{
+  "_note": "x is always the UTC midnight that starts the day after the deciding instant.",
+  "format": "herodes/v1",
+  "cases": [
+    {
+      "name": "block",
+      "content": {
+        "k": "b",
+        "u": 1796558400
+      },
+      "opts": {
+        "reverifyDays": null,
+        "inactivityDays": 730,
+        "lastUse": 1796558400
+      },
+      "x": "2026-12-07T00:00:00.000Z"
+    },
+    {
+      "name": "block ending exactly at midnight",
+      "content": {
+        "k": "b",
+        "u": 1796515200
+      },
+      "opts": {
+        "reverifyDays": null,
+        "inactivityDays": 730,
+        "lastUse": 1796558400
+      },
+      "x": "2026-12-07T00:00:00.000Z"
+    },
+    {
+      "name": "block one second before midnight",
+      "content": {
+        "k": "b",
+        "u": 1796515199
+      },
+      "opts": {
+        "reverifyDays": null,
+        "inactivityDays": 730,
+        "lastUse": 1796558400
+      },
+      "x": "2026-12-06T00:00:00.000Z"
+    },
+    {
+      "name": "paid block later than block",
+      "content": {
+        "k": "b",
+        "u": 1796558400,
+        "pu": 1799150400
+      },
+      "opts": {
+        "reverifyDays": null,
+        "inactivityDays": 730,
+        "lastUse": 1796558400
+      },
+      "x": "2027-01-06T00:00:00.000Z"
+    },
+    {
+      "name": "confirmed, re-verification wins over inactivity",
+      "content": {
+        "k": "c",
+        "th": 18,
+        "at": 1796558400,
+        "m": "eudi:av-app",
+        "a": "verified",
+        "p": "eu"
+      },
+      "opts": {
+        "reverifyDays": 365,
+        "inactivityDays": 730,
+        "lastUse": 1805198400
+      },
+      "x": "2027-12-07T00:00:00.000Z"
+    },
+    {
+      "name": "confirmed, inactivity",
+      "content": {
+        "k": "c",
+        "th": 18,
+        "at": 1796558400,
+        "m": "eudi:av-app",
+        "a": "verified",
+        "p": "eu"
+      },
+      "opts": {
+        "reverifyDays": null,
+        "inactivityDays": 730,
+        "lastUse": 1805198400
+      },
+      "x": "2029-03-16T00:00:00.000Z"
+    },
+    {
+      "name": "confirmed, neither: far date",
+      "content": {
+        "k": "c",
+        "th": 18,
+        "at": 1796558400,
+        "m": "eudi:av-app",
+        "a": "verified",
+        "p": "eu"
+      },
+      "opts": {
+        "reverifyDays": null,
+        "inactivityDays": null,
+        "lastUse": 1796558400
+      },
+      "x": "2036-12-04T00:00:00.000Z"
+    }
+  ]
+}

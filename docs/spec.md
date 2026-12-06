@@ -95,6 +95,7 @@ Tested by the conformance suite with `driver-mock` producing each end.
 - The flow cookie `__Host-f` holds a random 256-bit **flow secret** (`Secure`, `HttpOnly`, `SameSite=Lax`, path `/`, no `Max-Age`: a session cookie).
 - Redis holds the flow under `HMAC(flow secret)` as ciphertext encrypted with a key derived from the flow secret (HKDF, XChaCha20-Poly1305). So Redis alone, or a memory dump of Redis, does not reveal which address is in which flow. Lifetime 30 minutes from start, 15 minutes idle.
 - Driver references (provider session ids) map to the flow through a separate Redis entry `HMAC(driver, reference) → flow handle`, so a webhook without the cookie can deposit its outcome. The deposited outcome holds only `adult | not_adult | failed`; it joins the flow when the browser polls or returns.
+- Format v1 (`packages/formats/src/flow.ts`): flow handle = base64url `HMAC-SHA-256(flow_secret, "herodes/v1/flow-handle")`; sealed state = `0x01` ‖ nonce (24) ‖ XChaCha20-Poly1305(`HKDF-SHA-256(flow_secret, no salt, "herodes/v1/flow")`, nonce, JSON right-padded with `0x00` to a multiple of 256 bytes, aad `"herodes/v1/flow"`); the padding keeps the stored length from giving away the length of the address. Reference handle = base64url `HMAC-SHA-256(key, "herodes/v1/reference" 0x00 driver 0x00 reference)` with a 32-byte key. Vectors: `packages/formats/vectors/v1/flow.json`.
 - Flow state holds: tenant, app, request `jti`, `state`, `return_uri`, profile, blocking variant, the identifier once known, step, chosen method, driver reference. Never evidence.
 
 ## 4. Records and cryptography
@@ -121,7 +122,7 @@ content_key = HKDF-SHA-256(ikm = k, salt = tenant_secret, info = "herodes/v1/con
 - `tenant_secret`: 32 random bytes from the environment, never in MongoDB or the repository. Why Argon2id with a server secret, per Chris (brief 3.2): with database and secret both leaked, address lists can only be tried slowly.
 - The Argon2id parameters are part of format v1. The build spike measures them on the reference host and may adjust them once before the first release (target 50 to 100 ms); after the release they change only with a new version.
 - Argon2id runs **only** after the identifier is authenticated (3.1 step 4), and for lookups and deletions only after the app signature is verified. A process-wide semaphore bounds concurrent derivations (default 2, queue 16); beyond it, browser requests get the static "busy, try again" page and API calls `503`, both after the latency floor.
-- Library: `hash-wasm` (WebAssembly, runs on Bun and in Node test tooling, no native build). The build may switch to a native binding if it passes the same vectors.
+- Library: the runtime's built-in `node:crypto` `argon2()` (spike 1C): it runs on the native thread pool, so the event loop stays free, and it is about twice as fast as WebAssembly. The tests cross-check it against `hash-wasm` as an independent second implementation. Vectors: `packages/formats/vectors/v1/derive.json`.
 
 ### 4.3 Record
 
@@ -135,11 +136,13 @@ MongoDB collection `records_<tenant>`, one document shape for both outcomes:
 - `plaintext` = canonical JSON, right-padded with `0x00` to **128 bytes**; longer content is a bug and fails the write.
   - confirmed: `{"k":"c","th":18,"at":<unix s>,"m":"<driver:method>","a":"verified|estimated|declared","p":"<profile>"}`
   - blocked: `{"k":"b","u":<blocked until>,"pu":<paid blocked until, optional>}`
+  - Limits that keep the longest confirmed record inside 128 bytes (118 bytes): times are unix seconds `0` to `9999999999`; a method is `[a-z0-9-]{1,12}:[a-z0-9-]{1,19}`; a profile name is `[a-z0-9-]{1,24}`. The configuration schema uses the same patterns. Opening a record accepts only the canonical form and zero padding.
 - `x` (TTL index, M2) is present on **every** record and always a UTC midnight (day buckets):
   - blocked: the day after the later of `u` and `pu`;
   - confirmed with re-verification period `R`: the day after `at + R`;
   - confirmed without: **last use + inactivity period** (default 730 days), refreshed when a flow or lookup hits the record and the stored `x` is more than 30 days older than the new value.
-- Primitives from `@noble/ciphers` and `@noble/hashes`, as in afuera.
+- "The day after t" is the UTC midnight that starts the next day, so `t` exactly on midnight gives the following midnight. With both `reverifyDays` and `inactivityDays` null, confirmations expire the day after last use + 3650 days (14).
+- Primitives from `@noble/ciphers` and `@noble/hashes`, as in afuera. Vectors: `packages/formats/vectors/v1/{record,expiry}.json`, written by `scripts/generate-format-vectors.ts` straight from this section without importing the package.
 
 **What M2 achieves and what it does not.** No field is present on one kind and absent on the other, and all records have the same length. The expiry date still differs: a block expires within days, a confirmation in months or years. This does not reach a person: without the tenant secret no record can be tied to an identifier, and whoever has the secret and a candidate address can decrypt the record anyway. What a database dump alone shows is how many blocks were written in the last few days, an aggregate. The inactivity expiry is a change against the brief, see section 14.
 

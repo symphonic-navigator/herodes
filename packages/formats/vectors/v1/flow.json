@@ -1,0 +1,53 @@
+{
+  "_note": "TEST ONLY. Every secret and key here is public. Never use them outside tests.",
+  "format": "herodes/v1",
+  "flow_secret_hex": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+  "flow_handle": "0KfszimhZIzdUf3Q0JDsxb6otdYP1s-Vhn71yLZ5g1I",
+  "flow_key_hex": "304fc99b6c83918d540050e5821fb1bcdd7f15b7cecf636869866d48f9644b96",
+  "pad_block": 256,
+  "cases": [
+    {
+      "name": "short state, one block",
+      "state": {
+        "tenant": "acme",
+        "app": "shop",
+        "jti": "b3f1c2d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "state": "xyz",
+        "returnUri": "https://shop.example.com/age/return",
+        "step": "email"
+      },
+      "nonce_hex": "101112131415161718191a1b1c1d1e1f2021222324252627",
+      "blob_hex": "01101112131415161718191a1b1c1d1e1f2021222324252627120051108258cf90643e55990d09459cdcd58614a14b9cc6f6259608928725822e67be041488ca55604e0ba5f3670dc6c16a3c03af58cec24ba8d3f93949749bb8d6fec871708d7178f14d75c999bddc12233bc60c5b2657f46a8963e3485501a0cb567b74882ea005411db45333b43ce5e469031868112f4d9c3a5728a8f57830a25c86b41f574185ab7ce27300eb680e8883af7d01f1bdc305779178ffd2f20a01766dcbe253f5f0283394b68f277dbbf3550570bfaf78a0b0a83cfeb8e53fe9c84966c62dc7b1c74f79e87abb7864e4c20029f933a8ca68c2c2b30e2e9e345b2fe0a184181f0a4c2e958b1bd895cc4dca06d027b9c58b4cd5d7a4cc04f98ad1fb5a466bd6acdf880d6c1591988fcd"
+    },
+    {
+      "name": "long state, two blocks",
+      "state": {
+        "tenant": "acme",
+        "app": "shop",
+        "jti": "b3f1c2d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "state": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "returnUri": "https://shop.example.com/age/return",
+        "step": "method",
+        "subject": "email:anna@example.org",
+        "method": "eudi:wallet"
+      },
+      "nonce_hex": "303132333435363738393a3b3c3d3e3f4041424344454647",
+      "blob_hex": "01303132333435363738393a3b3c3d3e3f404142434445464791ad097e3f40d7124fea624efd3669bae9fd0e9679e3d8108237f8331b00f11924b07b8a3ba7b191c66d7427b2ef16b126e8d4db2f4d887f78cefa853b2a9153e9d93cf17013a2954006bda17a8fce352b76780a14142880b9e65d0bf0e5cca9322f2a79c8c2b20decc245150b7df5d8015cae027ce53444d154617d4ee8b76e331469272b9fae9c6fd926b4a9ca5967c900776a2f1f2847bd63cebc31498e469cc7a172254d4540d5c430f26a3bd9c1fc6c22b921ec8d399d7a91ea1614130ade22e47dab42f3b4f7546d53bbe3f43788956c7ef36b823140f5055c4f72395cdeb810cd16a3f3ac1c8377b4d671cbca61b0287cc27b7cbf71c6ac1a048f0ebaae7a5b94f0268ff83fd42381d6aeea9cab33a2a2c389dbb4f936c1758e9eb7bf0c98ae1d3ba167b29729e36d4bdf4af84403d4a71a2e89abded002da606e5fe754e0bc91fa487e89403f52886a27e53998e86fe6f85311845c14214a101d0aaff536fa223d83b347290a83364b55b6cc98c8f76703927f17fc7111b57feeccda8fce0e5ba5ea134bd2af56b3ec62285d607c72263ade78a39025f4481bbb9bf252e8f78489301a7584f917d7c08ac8820e197d3ce7d7e931c55183e087cca720261c7c9e20922d174f074422c12dd24f5b9e3b6cffca5f69a19c5c6863b0ac7bf2655d37d59da67e3073d2743aed6dc991146e92d09e483069ba7f830defc3ed1763caa0a33f24234daee9e2eaec859d"
+    }
+  ],
+  "reference": {
+    "key_hex": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+    "cases": [
+      {
+        "driver": "yoti",
+        "reference": "sess_1234",
+        "handle": "tWRW2lULA_X_di9YBGR89xX2ao7J7qTuwnq8G58sgSI"
+      },
+      {
+        "driver": "didit",
+        "reference": "sess_1234",
+        "handle": "h9qjCghskdaMGEos7ol1O2wBLTw55G2Y5H3hSjs5udQ"
+      }
+    ]
+  }
+}

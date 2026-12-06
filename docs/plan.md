@@ -8,7 +8,7 @@ Status: draft for Chris's approval, 2026-12-06 · Implements `docs/spec.md` and 
 
 **Architecture:** A pnpm/turbo TypeScript monorepo. The server is a Hono app run by Bun and bundled into one file, as in afuera. MongoDB holds encrypted records, cost counters and aggregate statistics; Redis without persistence holds every short-lived thing. Format code (derivation, record, flow sealing) exists once in `packages/formats` with versioned vectors; the flow logic in `packages/core` is framework-free and knows drivers only through the `Driver` interface; `apps/server` composes it, serves pages and runs the CLI.
 
-**Tech Stack:** Bun 1.4.x (server, `bun test`), Node 26 (tooling, Playwright), pnpm 10, turbo, biome, TypeScript strict; Hono, `mongodb`, `ioredis` (as afuera); `jose` (JWS, JWK), `@noble/ciphers` and `@noble/hashes`, `hash-wasm` (Argon2id); `ajv` (JSON Schema for DAC messages and the config file), `yaml`; React with `react-dom/server` for server-rendered pages, Tailwind CSS compiled at build time; `qrcode` (SVG on the server); `nodemailer` for SMTP; Playwright for e2e. Exact versions are pinned when a task adds them (current release at that moment, no ranges) and locked by `pnpm-lock.yaml`.
+**Tech Stack:** Bun 1.4.x (server, `bun test`), Node 26 (tooling, Playwright), pnpm 10, turbo, biome, TypeScript strict; Hono, `mongodb`, `ioredis` (as afuera); `jose` (JWS, JWK), `@noble/ciphers` and `@noble/hashes`, `node:crypto` `argon2()` (Argon2id; `hash-wasm` as a test cross-check, spike 1C); `ajv` (JSON Schema for DAC messages and the config file), `yaml`; React with `react-dom/server` for server-rendered pages, Tailwind CSS compiled at build time; `qrcode` (SVG on the server); `nodemailer` for SMTP; Playwright for e2e. Exact versions are pinned when a task adds them (current release at that moment, no ranges) and locked by `pnpm-lock.yaml`.
 
 **Spec:** `docs/spec.md` (service), `spec/dac-v1.md` (contract), `docs/copy.md` (text), `PROJECT-BRIEF.md` (reasons). The executor reads all four. The reference for repository shape and operations is `scai-ngo/afuera`.
 
@@ -243,7 +243,7 @@ function deriveKeys(input: Uint8Array, tenantSecret: Uint8Array, params?: Argon2
 Exactly spec 4.2: salt = HMAC-SHA-256(secret, "herodes/v1/argon2-salt"); Argon2id; HKDF-SHA-256 with the secret as salt and infos `herodes/v1/lookup`, `herodes/v1/content`.
 
 - [ ] **Step 1: Failing tests** — vectors in `vectors/v1/derive.json` (generated with `ARGON2_V1`); same subject in tenants `a` and `b` → different `lookupId` (tenant separation); `account:x` in apps `p` and `q` → different; `email:` ignores app id; secret shorter than 32 bytes throws.
-- [ ] **Step 2–4:** FAIL, implement with `hash-wasm` and `@noble/hashes`, PASS.
+- [ ] **Step 2–4:** FAIL, implement with `node:crypto` `argon2()` (spike 1C) and `@noble/hashes`, cross-checked against `hash-wasm` in the tests, PASS.
 - [ ] **Step 5:** Commit.
 
 ### Task 4.2: Record format and expiry

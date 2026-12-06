@@ -1,0 +1,96 @@
+{
+  "_note": "TEST ONLY. Every secret and key here is public. Never use them outside tests.",
+  "format": "herodes/v1",
+  "argon2": {
+    "m": 65536,
+    "t": 2,
+    "p": 1,
+    "len": 32
+  },
+  "cases": [
+    {
+      "name": "email",
+      "tenant": "acme",
+      "app_id": "shop",
+      "subject": "email:anna@example.org",
+      "scope": "",
+      "tenant_secret_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "input_hex": "6865726f6465732f76312f69640061636d650000656d61696c3a616e6e61406578616d706c652e6f7267",
+      "argon2_salt_hex": "8da034fc9e227105869b069e2dcafdec793e348a58661b827bfd23fdf1f61d0d",
+      "lookup_id_hex": "783330b55300703d8e364cf2cff90048b9c5355b14d1672a2d826e997f7c9b27",
+      "content_key_hex": "381b796396f73bd1b4829163078ce343983c041e8345d3cf0a6213ad01143aeb"
+    },
+    {
+      "name": "email, other tenant",
+      "tenant": "beta",
+      "app_id": "shop",
+      "subject": "email:anna@example.org",
+      "scope": "",
+      "tenant_secret_hex": "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+      "input_hex": "6865726f6465732f76312f696400626574610000656d61696c3a616e6e61406578616d706c652e6f7267",
+      "argon2_salt_hex": "8ffae84aea788fb40d9012e0fdb67c677639db90d98f763f858a37bc7576bb2c",
+      "lookup_id_hex": "74d04204b3716a5771d996e15a1258a44a90c049744e2b2f2f2357f795211a50",
+      "content_key_hex": "f41ad3b4b6d91569031aca5b41e1a65d776b3cb1cc64c401e2063fd7a8372740"
+    },
+    {
+      "name": "email, other app (no scope)",
+      "tenant": "acme",
+      "app_id": "forum",
+      "subject": "email:anna@example.org",
+      "scope": "",
+      "tenant_secret_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "input_hex": "6865726f6465732f76312f69640061636d650000656d61696c3a616e6e61406578616d706c652e6f7267",
+      "argon2_salt_hex": "8da034fc9e227105869b069e2dcafdec793e348a58661b827bfd23fdf1f61d0d",
+      "lookup_id_hex": "783330b55300703d8e364cf2cff90048b9c5355b14d1672a2d826e997f7c9b27",
+      "content_key_hex": "381b796396f73bd1b4829163078ce343983c041e8345d3cf0a6213ad01143aeb"
+    },
+    {
+      "name": "non-ASCII email",
+      "tenant": "acme",
+      "app_id": "shop",
+      "subject": "email:ärger@example.org",
+      "scope": "",
+      "tenant_secret_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "input_hex": "6865726f6465732f76312f69640061636d650000656d61696c3ac3a472676572406578616d706c652e6f7267",
+      "argon2_salt_hex": "8da034fc9e227105869b069e2dcafdec793e348a58661b827bfd23fdf1f61d0d",
+      "lookup_id_hex": "0a6145805b17bdb375e5bb92c3fc39663a4709e60c40eb0f6b0c3058a8265aa4",
+      "content_key_hex": "cd1ae753b636c41b0fef7e5223e77f017c490edc3b573047d12e121379976aec"
+    },
+    {
+      "name": "provider subject",
+      "tenant": "acme",
+      "app_id": "shop",
+      "subject": "discord:80351110224678912",
+      "scope": "",
+      "tenant_secret_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "input_hex": "6865726f6465732f76312f69640061636d650000646973636f72643a3830333531313130323234363738393132",
+      "argon2_salt_hex": "8da034fc9e227105869b069e2dcafdec793e348a58661b827bfd23fdf1f61d0d",
+      "lookup_id_hex": "45267ef3b63991678d244c8e37c80d08a7ac7067b1d07ff72a91f974347c6b5b",
+      "content_key_hex": "fec4e92e2f0103f4a87b3f17b7db139c06c3244c3249413f5fdd9e0e22400d5d"
+    },
+    {
+      "name": "account, app p",
+      "tenant": "acme",
+      "app_id": "p",
+      "subject": "account:x",
+      "scope": "p",
+      "tenant_secret_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "input_hex": "6865726f6465732f76312f69640061636d650070006163636f756e743a78",
+      "argon2_salt_hex": "8da034fc9e227105869b069e2dcafdec793e348a58661b827bfd23fdf1f61d0d",
+      "lookup_id_hex": "7e58b706f7dd0099cb9278ed170dc023827cfe5c7a86c63d951ad4021d9c0f94",
+      "content_key_hex": "b5b5f738e1ea7858313a773e9b603dfbd2464534dc19d7d2dcaabf94971a8ca3"
+    },
+    {
+      "name": "account, app q",
+      "tenant": "acme",
+      "app_id": "q",
+      "subject": "account:x",
+      "scope": "q",
+      "tenant_secret_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "input_hex": "6865726f6465732f76312f69640061636d650071006163636f756e743a78",
+      "argon2_salt_hex": "8da034fc9e227105869b069e2dcafdec793e348a58661b827bfd23fdf1f61d0d",
+      "lookup_id_hex": "7913b09570da9157b638a3a0a3345575179e56950659752fbae6332cae6bf709",
+      "content_key_hex": "ace2c92f2a27076c21259544152d540873da15cac12e91ef44808aa4deba859c"
+    }
+  ]
+}
