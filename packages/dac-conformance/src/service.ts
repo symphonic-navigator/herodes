@@ -217,14 +217,20 @@ export async function runServiceSuite(target: ServiceTarget): Promise<SuiteRepor
   const header = (typ: string, who: App) => ({ alg: 'ES256', typ, kid: who.kid });
   const sign = (typ: string, payload: Record<string, unknown>, who: App = app) =>
     signRaw(header(typ, who), payload, who.key);
+  /** Posts one form field; the time includes reading the whole body. */
   const post = (url: string, field: string, value: string) =>
-    timed(() =>
-      fetchManual(url, {
+    timed(async () => {
+      const res = await fetchManual(url, {
         method: 'POST',
         headers: { 'content-type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({ [field]: value }).toString(),
-      }),
-    );
+      });
+      const bytes = await res.arrayBuffer();
+      return new Response(bytes.byteLength === 0 ? null : bytes, {
+        status: res.status,
+        headers: res.headers,
+      });
+    });
   const flowClaims = (extra: Record<string, unknown> = {}) => ({
     return_uri: target.app.returnUri,
     state: randomId(24),
@@ -276,6 +282,7 @@ export async function runServiceSuite(target: ServiceTarget): Promise<SuiteRepor
     return { status: res.status, headers, length: body.length, ms, result: p.result as string };
   };
   const answerJtis: string[] = [];
+  const subjectFresh = () => `email:dac-conformance-${crypto.randomUUID()}@example.org`;
 
   const push = async (extra: Record<string, unknown>, who: App = app) => {
     const payload = claims(who, extra);
@@ -301,97 +308,68 @@ export async function runServiceSuite(target: ServiceTarget): Promise<SuiteRepor
     },
   );
 
-  const rejections: Array<[string, string, () => Promise<string>]> = [
-    ['not-jws', 'a value that is not a JWS', async () => 'not-a-jws'],
-    [
-      'unsigned',
-      'an unsigned request (alg none)',
-      async () => unsigned(header('dac-request+jwt', app), claims(app, flowClaims())),
-    ],
-    [
-      'wrong-key',
-      'a request signed by another key under the registered kid',
-      () => signRaw(header('dac-request+jwt', app), claims(app, flowClaims()), stranger.key),
-    ],
-    [
-      'unknown-kid',
-      'a request under a kid not registered for the app',
-      () =>
-        signRaw(
-          { ...header('dac-request+jwt', app), kid: `${app.kid}-unknown` },
-          claims(app, flowClaims()),
-          app.key,
-        ),
-    ],
-    [
-      'alg',
-      'a request whose header says another alg',
-      () =>
-        signRaw(
-          { ...header('dac-request+jwt', app), alg: 'ES384' },
-          claims(app, flowClaims()),
-          app.key,
-        ),
-    ],
-    [
-      'typ',
-      'a request with the typ of a lookup',
-      () => sign('dac-lookup+jwt', claims(app, flowClaims())),
-    ],
-    [
-      'jwk-header',
-      'a request that brings its own key in a jwk header',
-      () =>
-        signRaw(
-          { ...header('dac-request+jwt', app), jwk: stranger.publicJwk },
-          claims(app, flowClaims()),
-          stranger.key,
-        ),
-    ],
-    [
-      'crit',
-      'a request with an unknown critical header',
-      () =>
-        signRaw(
-          { ...header('dac-request+jwt', app), crit: ['dac-x'], 'dac-x': 1 },
-          claims(app, flowClaims()),
-          app.key,
-        ),
-    ],
-    [
-      'expired',
-      'an expired request',
-      () => {
-        const iat = now() - 200;
-        return sign('dac-request+jwt', claims(app, { ...flowClaims(), iat, exp: iat + 120 }));
-      },
-    ],
-    [
-      'future',
-      'a request issued 60 s in the future',
-      () => {
-        const iat = now() + 60;
-        return sign('dac-request+jwt', claims(app, { ...flowClaims(), iat, exp: iat + 120 }));
-      },
-    ],
-    [
-      'lifetime',
-      'a request that lives 121 s',
-      () => {
-        const iat = now();
-        return sign('dac-request+jwt', claims(app, { ...flowClaims(), iat, exp: iat + 121 }));
-      },
-    ],
-    [
-      'aud',
-      'a request for another audience',
-      () => sign('dac-request+jwt', claims(app, { ...flowClaims(), aud: `${issuer}x` })),
-    ],
-    [
-      'iss',
-      'a request from an app that is not registered',
-      () => sign('dac-request+jwt', claims(app, { ...flowClaims(), iss: `${app.appId}-unknown` })),
-    ],
+  type Rejection = [id: string, what: string, make: () => Promise<string>];
+
+  /**
+   * What every app-signed message must be refused for (DAC 4.1, 5), built for
+   * one message type: `body` gives the message's own claims, `otherTyp` a
+   * valid typ of another message.
+   */
+  const messageRejections = (
+    typ: string,
+    otherTyp: string,
+    body: () => Record<string, unknown>,
+  ): Rejection[] => {
+    const with_ = (extra: Record<string, unknown> = {}) => claims(app, { ...body(), ...extra });
+    const at = (iat: number, life: number) => with_({ iat, exp: iat + life });
+    return [
+      ['not-jws', 'a value that is not a JWS', async () => 'not-a-jws'],
+      [
+        'unsigned',
+        'an unsigned message (alg none)',
+        async () => unsigned(header(typ, app), with_()),
+      ],
+      [
+        'wrong-key',
+        'a message signed by another key under the registered kid',
+        () => signRaw(header(typ, app), with_(), stranger.key),
+      ],
+      [
+        'unknown-kid',
+        'a message under a kid not registered for the app',
+        () => signRaw({ ...header(typ, app), kid: `${app.kid}-unknown` }, with_(), app.key),
+      ],
+      [
+        'alg',
+        'a message whose header says another alg',
+        () => signRaw({ ...header(typ, app), alg: 'ES384' }, with_(), app.key),
+      ],
+      ['typ', `a message with the typ ${otherTyp}`, () => sign(otherTyp, with_())],
+      [
+        'jwk-header',
+        'a message that brings its own key in a jwk header',
+        () => signRaw({ ...header(typ, app), jwk: stranger.publicJwk }, with_(), stranger.key),
+      ],
+      [
+        'crit',
+        'a message with an unknown critical header',
+        () => signRaw({ ...header(typ, app), crit: ['dac-x'], 'dac-x': 1 }, with_(), app.key),
+      ],
+      ['expired', 'an expired message', () => sign(typ, at(now() - 200, 120))],
+      ['future', 'a message issued 60 s in the future', () => sign(typ, at(now() + 60, 120))],
+      ['lifetime', 'a message that lives 121 s', () => sign(typ, at(now(), 121))],
+      ['aud', 'a message for another audience', () => sign(typ, with_({ aud: `${issuer}x` }))],
+      [
+        'iss',
+        'a message from an app that is not registered',
+        () => sign(typ, with_({ iss: `${app.appId}-unknown` })),
+      ],
+      ['jti', 'a jti of 15 characters', () => sign(typ, with_({ jti: 'a'.repeat(15) }))],
+    ];
+  };
+
+  const rejections: Rejection[] = [
+    ...messageRejections('dac-request+jwt', 'dac-lookup+jwt', () => flowClaims()),
     [
       'return-uri-slash',
       'a return_uri with a trailing slash added',
@@ -419,11 +397,6 @@ export async function runServiceSuite(target: ServiceTarget): Promise<SuiteRepor
       'no-state',
       'a request without state',
       () => sign('dac-request+jwt', claims(app, { return_uri: target.app.returnUri })),
-    ],
-    [
-      'jti',
-      'a jti of 15 characters',
-      () => sign('dac-request+jwt', claims(app, { ...flowClaims(), jti: 'a'.repeat(15) })),
     ],
     [
       'subject-and-confirm-email',
@@ -466,11 +439,37 @@ export async function runServiceSuite(target: ServiceTarget): Promise<SuiteRepor
     ensure(!res.headers.has('location'), 'an unknown request_uri carries a Location');
   });
 
+  await r.check(
+    'start.single-use',
+    '5.2',
+    'A request_uri opened once cannot be opened again by another browser',
+    async () => {
+      const { res } = await push(flowClaims({ subject: subjectFresh() }));
+      ensure(res.status === 201, `the pushed request answered ${res.status}`);
+      const { request_uri } = (await res.json()) as { request_uri: string };
+      const url = new URL(m.start_endpoint);
+      url.searchParams.set('request_uri', request_uri);
+      // Two browsers without cookies; the second must not get what the first got.
+      const first = await fetchManual(url.toString());
+      const firstBody = await first.text();
+      const second = await fetchManual(url.toString());
+      const secondBody = await second.text();
+      ensure(
+        (second.status < 300 || second.status >= 400) && !second.headers.has('location'),
+        'a used request_uri redirects',
+      );
+      ensure(
+        second.status !== first.status || secondBody !== firstBody,
+        'a second browser gets the same start as the first',
+      );
+    },
+  );
+
   // ---- Flows (DAC 5.2 to 5.4, 6) ----------------------------------------
 
   const runs: FlowRun[] = [];
   let notOldEnoughSubject: string | null = null;
-  let confirmedRedeemed = false;
+  const reusedEnds: ExitKind[] = [];
   const tokenRefusals: TokenCall[] = [];
 
   const redeem = async (code: string, who: App = app) =>
@@ -504,6 +503,11 @@ export async function runServiceSuite(target: ServiceTarget): Promise<SuiteRepor
     );
     const code = url.searchParams.get('code') ?? '';
     ensure(CODE.test(code), 'the code is not 43 characters of base64url');
+    // Nothing else, not even a fragment.
+    ensure(
+      back === `${target.app.returnUri}${joiner}code=${code}`,
+      'the return carries more than the code',
+    );
     // The used request_uri must never redirect again (DAC 5.2, single use).
     const again = await fetchManual(startUrl);
     await again.body?.cancel();
@@ -514,8 +518,6 @@ export async function runServiceSuite(target: ServiceTarget): Promise<SuiteRepor
     return { code, req: payload.jti as string, state: payload.state as string };
   };
 
-  const subjectFresh = () => `email:dac-conformance-${crypto.randomUUID()}@example.org`;
-
   for (const end of ends) {
     const subject: string =
       end === 'blocked' ? (notOldEnoughSubject ?? subjectFresh()) : subjectFresh();
@@ -525,7 +527,7 @@ export async function runServiceSuite(target: ServiceTarget): Promise<SuiteRepor
     await r.check(
       `flow.${end}.return`,
       '5.3, 6',
-      `Ends "${end}" with a 303 to return_uri?code= and nothing else`,
+      `Ends "${end}" at return_uri?code= with nothing else`,
       async () => {
         ret = await flow(end, subject);
       },
@@ -557,26 +559,26 @@ export async function runServiceSuite(target: ServiceTarget): Promise<SuiteRepor
       },
     );
     if (run.ok && end === 'not_old_enough') notOldEnoughSubject = subject;
-    if (run.ok && end === 'confirmed') confirmedRedeemed = true;
     if (run.ok) {
       const { value: res, ms } = await redeem(got.code);
       run.refused = { status: res.status, headers: '', length: 0, ms };
-      if (end === 'confirmed') {
-        await r.check('token.single-use', '5.4', 'A second redemption of a code is refused', () =>
-          refused(res).then(() => undefined),
-        );
-      } else await res.body?.cancel();
+      try {
+        refusalBodies.push(await refused(res));
+      } catch {
+        reusedEnds.push(end);
+      }
     }
   }
 
-  if (!confirmedRedeemed) {
-    r.skipped(
-      'token.single-use',
-      '5.4',
-      'A second redemption of a code is refused',
-      'no confirmed flow',
-    );
-  }
+  await r.check(
+    'token.single-use',
+    '5.4',
+    'A second redemption of a code is refused, for every end',
+    () => {
+      if (!runs.some((x) => x.ok)) skip('no flow completed');
+      ensure(reusedEnds.length === 0, `codes redeem twice: ${reusedEnds.join(', ')}`);
+    },
+  );
 
   const done = runs.filter((x) => x.ok && x.answer);
   await r.check(
@@ -611,30 +613,25 @@ export async function runServiceSuite(target: ServiceTarget): Promise<SuiteRepor
 
   // ---- Token endpoint refusals (DAC 5.4) --------------------------------
 
-  const tokenRejections: Array<[string, string, () => Promise<string>]> = [
+  // A live code makes the refusals mean something: a service that skipped a
+  // check would answer 200 for it.
+  let liveCode: string | null = null;
+  if (ends.length > 0) {
+    const end: ExitKind = ends.includes('abort') ? 'abort' : (ends[0] as ExitKind);
+    try {
+      liveCode = (await flow(end, subjectFresh())).code;
+    } catch {
+      liveCode = null;
+    }
+  }
+  const code = liveCode ?? randomId(32);
+  const tokenRejections: Rejection[] = [
     [
       'unknown-code',
       'an unknown code',
       () => sign('dac-redeem+jwt', claims(app, { code: randomId(32) })),
     ],
-    [
-      'unsigned',
-      'an unsigned assertion',
-      async () => unsigned(header('dac-redeem+jwt', app), claims(app, { code: randomId(32) })),
-    ],
-    [
-      'typ',
-      'an assertion with the typ of a pushed request',
-      () => sign('dac-request+jwt', claims(app, { code: randomId(32) })),
-    ],
-    [
-      'expired',
-      'an expired assertion',
-      () => {
-        const iat = now() - 200;
-        return sign('dac-redeem+jwt', claims(app, { code: randomId(32), iat, exp: iat + 120 }));
-      },
-    ],
+    ...messageRejections('dac-redeem+jwt', 'dac-request+jwt', () => ({ code })),
   ];
   for (const [id, what, make] of tokenRejections) {
     await r.check(`token.reject.${id}`, '5.4', `Refuses ${what}`, async () => {
@@ -642,6 +639,18 @@ export async function runServiceSuite(target: ServiceTarget): Promise<SuiteRepor
       refusalBodies.push(await refused(res));
     });
   }
+  await r.check(
+    'token.reject.replay',
+    '5.4',
+    'A valid assertion after the refused ones redeems the code; its replay is refused',
+    async () => {
+      if (!liveCode) skip('no flow completed');
+      const jws = await sign('dac-redeem+jwt', claims(app, { code: liveCode }));
+      const first = (await post(m.token_endpoint, 'assertion', jws)).value;
+      ensure(first.status === 200, `the valid assertion answered ${first.status}`);
+      refusalBodies.push(await refused((await post(m.token_endpoint, 'assertion', jws)).value));
+    },
+  );
 
   // ---- Lookup and deletion (DAC 5.5, 5.7, 7) ----------------------------
 
@@ -706,17 +715,10 @@ export async function runServiceSuite(target: ServiceTarget): Promise<SuiteRepor
     );
   }
 
-  const lookupRejections: Array<[string, string, () => Promise<string>]> = [
-    [
-      'unsigned',
-      'an unsigned lookup',
-      async () => unsigned(header('dac-lookup+jwt', app), claims(app, { subject: unknownSubject })),
-    ],
-    [
-      'typ',
-      'a lookup with the typ of a deletion',
-      () => sign('dac-delete+jwt', claims(app, { subject: unknownSubject })),
-    ],
+  // Against a confirmed subject: a service that skipped a check would answer 200.
+  const probeSubject = confirmedSubject ?? unknownSubject;
+  const lookupRejections: Rejection[] = [
+    ...messageRejections('dac-lookup+jwt', 'dac-delete+jwt', () => ({ subject: probeSubject })),
     ['no-subject', 'a lookup without subject', () => sign('dac-lookup+jwt', claims(app))],
   ];
   for (const [id, what, make] of lookupRejections) {
@@ -725,6 +727,22 @@ export async function runServiceSuite(target: ServiceTarget): Promise<SuiteRepor
       refusalBodies.push(await refused(res));
     });
   }
+  const deleteRejections: Rejection[] = [
+    ...messageRejections('dac-delete+jwt', 'dac-lookup+jwt', () => ({ subject: probeSubject })),
+    ['no-subject', 'a deletion without subject', () => sign('dac-delete+jwt', claims(app))],
+  ];
+  for (const [id, what, make] of deleteRejections) {
+    await r.check(`delete.reject.${id}`, '5.7', `Refuses ${what}`, async () => {
+      const { value: res } = await post(m.delete_endpoint, 'request', await make());
+      refusalBodies.push(await refused(res));
+    });
+  }
+  await r.check('delete.reject.replay', '5.7', 'Refuses a replayed deletion jti', async () => {
+    const jws = await sign('dac-delete+jwt', claims(app, { subject: unknownSubject }));
+    const first = (await post(m.delete_endpoint, 'request', jws)).value;
+    ensure(first.status === 204, `the first deletion answered ${first.status}`);
+    refusalBodies.push(await refused((await post(m.delete_endpoint, 'request', jws)).value));
+  });
   await r.check('lookup.reject.replay', '5.5', 'Refuses a replayed lookup jti', async () => {
     const jws = await sign('dac-lookup+jwt', claims(app, { subject: unknownSubject }));
     const first = (await post(m.lookup_endpoint, 'request', jws)).value;
@@ -759,13 +777,18 @@ export async function runServiceSuite(target: ServiceTarget): Promise<SuiteRepor
     });
   }
 
-  const deleteTitle = 'Deletion answers 204 whether or not a record existed, in the same time';
+  const deleteTitle =
+    'Refused deletions delete nothing; deletion answers 204 whether or not a record existed, in the same time';
   if (!confirmedSubject) {
     r.skipped('delete', '5.7, 7', deleteTitle, 'needs the confirmed end');
   } else {
     await r.check('delete', '5.7, 7', deleteTitle, async () => {
       const del = async (subject: string) =>
         post(m.delete_endpoint, 'request', await sign('dac-delete+jwt', claims(app, { subject })));
+      // Every refused deletion above named this subject: it must still be confirmed.
+      const before = await lookup(confirmedSubject);
+      const b = await answerOf(before.res, before.ms, { req: before.req });
+      ensure(b.result === 'confirmed', 'a refused deletion deleted the record');
       const existing = await del(confirmedSubject);
       const missing = await del(subjectFresh());
       for (const { value: res } of [existing, missing]) {

@@ -32,8 +32,9 @@ session.dac = { requestJti, state };            // server side, with the browser
 return redirect(redirectUrl, 303);
 
 // GET <returnUri>?code=…  (the arrival itself means nothing)
-const result = await dac.redeem(query.code, session.dac).catch(() => 'not_confirmed');
-delete session.dac;
+const expect = session.dac;
+delete session.dac;                             // before redeeming: used once, even by two tabs
+const result = expect ? await dac.redeem(query.code, expect).catch(() => 'not_confirmed') : 'not_confirmed';
 ```
 
 Treat every throw as `not_confirmed`. The app cannot learn why a check did not confirm, by design (DAC 6). The session cookie must come back on the return, which is a top-level `GET` from the service's origin: `SameSite=Lax` works, `Strict` does not. If the app sets a Content Security Policy with `form-action`, it must allow the service's origin when a form's response redirects there.

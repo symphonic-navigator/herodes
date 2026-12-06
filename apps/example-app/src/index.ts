@@ -145,6 +145,14 @@ export function createExampleApp(o: ExampleOptions): Hono {
     return { id: fresh, s, set };
   };
 
+  /** Signs the browser in under a new session id, so a planted one never carries an account. */
+  const signIn = (oldId: string, accountId: string): string => {
+    sessions.delete(oldId);
+    const fresh = randomId();
+    sessions.set(fresh, { accountId });
+    return `sid=${fresh}; Path=/; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`;
+  };
+
   const subjectOf = (a: Account) =>
     a.email !== undefined ? subjectFor.email(a.email) : subjectFor.account(a.id);
 
@@ -174,8 +182,18 @@ export function createExampleApp(o: ExampleOptions): Hono {
   const app = new Hono();
   // A form's redirect counts for form-action too: the sign-up and sign-in forms
   // end at the age check service.
-  const csp = `default-src 'none'; style-src 'unsafe-inline'; form-action 'self' ${new URL(o.issuer).origin}`;
+  const csp = `default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self' ${new URL(o.issuer).origin}`;
+  const ownOrigin = new URL(o.publicUrl).origin;
   app.use(async (c, next) => {
+    // Every form posts from this app's own pages: refuse cross-site posts (login CSRF).
+    if (c.req.method === 'POST') {
+      const site = c.req.header('sec-fetch-site');
+      const origin = c.req.header('origin');
+      // Sec-Fetch-Site first: with Referrer-Policy no-referrer, Origin is "null".
+      if (site ? site !== 'same-origin' : origin !== undefined && origin !== ownOrigin) {
+        return page('Not allowed', '<p>This form only works from this site.</p>', 403);
+      }
+    }
     await next();
     if (c.res.headers.get('content-type')?.startsWith('text/html')) {
       c.res.headers.set('content-security-policy', csp);
@@ -215,7 +233,7 @@ export function createExampleApp(o: ExampleOptions): Hono {
   // ---- Gate 2: existing accounts ----------------------------------------
 
   app.post('/signin', async (c) => {
-    const { s, set } = sessionOf(c.req.header('cookie'));
+    const { id, s, set } = sessionOf(c.req.header('cookie'));
     const form = await c.req.formData();
     const username = String(form.get('username') ?? '');
     if (!/^[a-z0-9-]{3,32}$/.test(username)) {
@@ -229,8 +247,7 @@ export function createExampleApp(o: ExampleOptions): Hono {
       accounts.set(account.id, account);
     }
     if (gateDecision(account, policy, now()) === 'allow') {
-      s.accountId = account.id;
-      return redirect('/account', set);
+      return redirect('/account', signIn(id, account.id));
     }
     return startCheck(
       'existing',
@@ -245,7 +262,7 @@ export function createExampleApp(o: ExampleOptions): Hono {
 
   for (const gate of ['signup', 'existing'] as const) {
     app.get(RETURN_PATHS[gate], async (c) => {
-      const { s } = sessionOf(c.req.header('cookie'));
+      const { id, s } = sessionOf(c.req.header('cookie'));
       const flow = s.dac;
       delete s.dac;
       const code = c.req.query('code') ?? '';
@@ -280,11 +297,12 @@ export function createExampleApp(o: ExampleOptions): Hono {
         if (account) account.confirmedAt = now();
       }
       if (!account) return page('Nothing to finish', '<p>The account is gone.</p>', 400);
-      s.accountId = account.id;
-      return page(
+      const res = page(
         'Age check: confirmed',
         `<p>${gate === 'signup' ? 'Your account is ready.' : 'Welcome back.'}</p><p><a href="/account">Your account</a></p>`,
       );
+      res.headers.set('set-cookie', signIn(id, account.id));
+      return res;
     });
   }
 

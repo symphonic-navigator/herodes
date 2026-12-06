@@ -161,6 +161,6 @@ describe('service suite', () => {
       return res;
     }) as typeof fetch;
     const report = await runServiceSuite({ ...(await target(reusing)), ends: ['confirmed'] });
-    expect(failed(report)).toEqual(['token.single-use']);
+    expect(failed(report)).toEqual(['token.single-use', 'token.reject.replay']);
   }, 60_000);
 });

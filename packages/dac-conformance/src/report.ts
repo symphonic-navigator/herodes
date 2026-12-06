@@ -97,7 +97,7 @@ export function formatReport(report: SuiteReport): string {
   const count = (s: CheckStatus) => report.checks.filter((c) => c.status === s).length;
   lines.push(
     '',
-    `${report.suite} suite: ${report.passed ? 'PASSED' : 'FAILED'} — ${count('pass')} passed, ${count('fail')} failed, ${count('skip')} skipped`,
+    `${report.suite} suite: ${report.passed ? (count('skip') > 0 ? 'PASSED, INCOMPLETE' : 'PASSED') : 'FAILED'} — ${count('pass')} passed, ${count('fail')} failed, ${count('skip')} skipped`,
   );
   return `${lines.join('\n')}\n`;
 }

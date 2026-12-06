@@ -8,7 +8,9 @@
 // flow checks need someone to take a browser through each end of a flow:
 // with --interactive the suite prints each start URL and waits for the URL the
 // browser was sent back to; without it, those checks are skipped.
-// Exits 0 when no check failed, 1 when one did, 2 on a usage error.
+// Exits 0 when every check passed, 1 when one failed, 2 on a usage error, and
+// 3 when none failed but some were skipped: such a run proves less than
+// conformance.
 
 import { readFileSync } from 'node:fs';
 import { formatReport } from './report';
@@ -66,7 +68,8 @@ export async function main(argv: string[]): Promise<number> {
     },
   });
   process.stdout.write(formatReport(report));
-  return report.passed ? 0 : 1;
+  if (!report.passed) return 1;
+  return report.checks.some((c) => c.status === 'skip') ? 3 : 0;
 }
 
 if (import.meta.main) process.exit(await main(process.argv.slice(2)));

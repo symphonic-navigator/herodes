@@ -11,6 +11,8 @@ A tiny app that delegates its age check to a DAC service with [`@herodes/dac-cli
 
 After a confirmed check the account page offers a lookup ("Ask the age check service again"), server to server.
 
+It is a demo, not a template for production: accounts and sessions live in unbounded in-memory maps, and "sign in" takes a bare username. What it does get right and a real app should copy: the request is signed on the server only, `state` and the request `jti` stay in the server-side session and are used once (removed before `redeem`), every throw counts as `not_confirmed`, the session id is replaced on sign-in, cross-site form posts are refused, and the session cookie is `SameSite=Lax` so it comes back with the return from the service.
+
 ## Run it against a local Herodes
 
 1. Make two keys: `bun packages/dac-client/src/cli.ts generate-app-key --kid example-signup-1`, and the same with `example-existing-1`.

@@ -181,8 +181,10 @@ export async function runClientSuite(target: ClientUnderTest): Promise<SuiteRepo
     ensure(errors.length === 0, `${what} does not match the ${name} schema: ${errors.join(', ')}`);
   };
 
+  const services: FakeService[] = [];
   const setup = async () => {
     const svc = new FakeService(serviceKey);
+    services.push(svc);
     const client = await target.create({
       issuer: ISSUER,
       appId: APP_ID,
@@ -505,6 +507,16 @@ export async function runClientSuite(target: ClientUnderTest): Promise<SuiteRepo
       ensure(result === 'rejected', 'the client took a redirect as a pushed request response');
     },
   );
+
+  await r.check('client.jti-unique', '5', 'Every message it signs has its own jti', () => {
+    const jtis = services.flatMap((x) =>
+      x.received
+        .filter((m) => m.jws && typeof m.payload.jti === 'string')
+        .map((m) => m.payload.jti),
+    );
+    if (jtis.length < 2) skip('fewer than two messages');
+    ensure(new Set(jtis).size === jtis.length, 'two messages share a jti');
+  });
 
   return r.report('client');
 }
