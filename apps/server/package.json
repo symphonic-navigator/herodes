@@ -1,0 +1,24 @@
+{
+  "name": "@herodes/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "bin": {
+    "herodes": "./src/index.ts"
+  },
+  "scripts": {
+    "dev": "bun --watch src/index.ts serve",
+    "start": "bun src/index.ts serve",
+    "build": "bun build src/index.ts --target=bun --outfile=dist/herodes.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "bun test --timeout 30000"
+  },
+  "dependencies": {
+    "hono": "4.13.23"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "typescript": "5.9.3"
+  }
+}
