@@ -2,7 +2,7 @@
 
 License: MIT (see `LICENSE`) · Contract: [Delegated Age Check v1](../../spec/dac-v1.md)
 
-The reference client of the Delegated Age Check (DAC) v1 contract, for apps that hand the age check to a DAC service such as Herodes. It runs on the app's **server** (Bun or Node 22+ with `fetch` and WebCrypto): it signs every message with the app's key, so it must never be bundled into a browser.
+The reference client of the Delegated Age Check (DAC) v1 contract, for apps that hand the age check to a DAC service such as Herodes. It runs on the app's **server**, under Bun for now (the package exports its TypeScript source; a Node build comes when it is published): it signs every message with the app's key, so it must never be bundled into a browser.
 
 What it does:
 

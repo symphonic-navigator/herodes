@@ -42,7 +42,11 @@ export async function importAppKey(privateJwk: JWK): Promise<CryptoKey> {
     throw new DacUsageError('the app key must be a private EC P-256 JWK');
   }
   const { kty, crv, x, y, d } = privateJwk;
-  return (await importJWK({ kty, crv, x, y, d }, 'ES256')) as CryptoKey;
+  try {
+    return (await importJWK({ kty, crv, x, y, d }, 'ES256')) as CryptoKey;
+  } catch {
+    throw new DacUsageError('the app key must be a private EC P-256 JWK');
+  }
 }
 
 export interface Signer {

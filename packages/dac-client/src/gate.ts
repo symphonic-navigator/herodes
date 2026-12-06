@@ -11,9 +11,9 @@
 
 export interface GateAccount {
   /** NumericDate seconds when the app recorded a `confirmed` answer, if ever. */
-  confirmedAt?: number;
+  confirmedAt?: number | null;
   /** NumericDate seconds when the grace period for this account started. */
-  gateStartedAt?: number;
+  gateStartedAt?: number | null;
 }
 
 export interface GatePolicy {
@@ -26,6 +26,8 @@ export type GateDecision = 'allow' | 'check';
 
 const DAY = 86_400;
 
+const isTime = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
 /** `now` is NumericDate seconds. An account without `gateStartedAt` has no grace left. */
 export function gateDecision(account: GateAccount, policy: GatePolicy, now: number): GateDecision {
   if (!Number.isFinite(policy.graceDays) || policy.graceDays < 0) {
@@ -34,8 +36,9 @@ export function gateDecision(account: GateAccount, policy: GatePolicy, now: numb
   if (policy.mode !== 'signup' && policy.mode !== 'existing') {
     throw new RangeError('mode must be signup or existing');
   }
-  if (account.confirmedAt !== undefined) return 'allow';
+  // Only a real time counts: a stored null or a string means "never".
+  if (isTime(account.confirmedAt)) return 'allow';
   if (policy.mode === 'signup') return 'check';
-  if (account.gateStartedAt === undefined) return 'check';
+  if (!isTime(account.gateStartedAt)) return 'check';
   return now < account.gateStartedAt + policy.graceDays * DAY ? 'allow' : 'check';
 }

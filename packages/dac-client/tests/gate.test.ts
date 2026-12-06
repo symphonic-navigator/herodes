@@ -45,6 +45,12 @@ describe('gateDecision', () => {
     );
   });
 
+  test('a stored null is never a time', () => {
+    expect(gateDecision({ confirmedAt: null }, signup, T0)).toBe('check');
+    expect(gateDecision({ confirmedAt: null, gateStartedAt: null }, existing, T0)).toBe('check');
+    expect(gateDecision({ confirmedAt: '1' as unknown as number }, signup, T0)).toBe('check');
+  });
+
   test('a nonsensical policy throws', () => {
     expect(() => gateDecision({}, { mode: 'existing', graceDays: -1 }, T0)).toThrow(RangeError);
     expect(() => gateDecision({}, { mode: 'existing', graceDays: Number.NaN }, T0)).toThrow(

@@ -25,16 +25,32 @@ export function makeHttp(fetchImpl: typeof fetch, timeoutMs: number): Http {
 }
 
 export async function readText(res: Response): Promise<string> {
-  let buf: ArrayBuffer;
+  // Counts while streaming and stops at the limit, so an oversized body is never held whole.
+  const chunks: Uint8Array[] = [];
+  let total = 0;
   try {
-    buf = await res.arrayBuffer();
-  } catch {
+    const reader = res.body?.getReader();
+    while (reader) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_BODY_BYTES) {
+        await reader.cancel().catch(() => {});
+        throw new DacServiceError('DAC service response too large', res.status);
+      }
+      chunks.push(value);
+    }
+  } catch (e) {
+    if (e instanceof DacServiceError) throw e;
     throw new DacServiceError('DAC service response unreadable', res.status);
   }
-  if (buf.byteLength > MAX_BODY_BYTES) {
-    throw new DacServiceError('DAC service response too large', res.status);
+  const all = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    all.set(c, at);
+    at += c.byteLength;
   }
-  return new TextDecoder().decode(buf);
+  return new TextDecoder().decode(all);
 }
 
 export async function readJson(res: Response): Promise<Record<string, unknown>> {

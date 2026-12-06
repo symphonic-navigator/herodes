@@ -447,6 +447,27 @@ describe('discovery', () => {
   });
 });
 
+describe('response limits', () => {
+  test('an oversized body is cut off while streaming', async () => {
+    let sent = 0;
+    const huge = new ReadableStream<Uint8Array>({
+      pull(c) {
+        sent += 16384;
+        if (sent > 10 * 1024 * 1024) c.close();
+        else c.enqueue(new Uint8Array(16384));
+      },
+    });
+    const { c } = client({
+      [METADATA.lookup_endpoint]: () =>
+        new Response(huge, { status: 200, headers: { 'content-type': 'application/jwt' } }),
+    });
+    const err = await c.lookup('account:1').catch((e) => e);
+    expect(err).toBeInstanceOf(DacServiceError);
+    expect(err.message).toBe('DAC service response too large');
+    expect(sent).toBeLessThan(256 * 1024);
+  });
+});
+
 describe('createDacClient', () => {
   const base: DacClientOptions = {
     issuer: keys.issuer,
@@ -467,5 +488,9 @@ describe('createDacClient', () => {
     expect(err).toBeInstanceOf(DacUsageError);
     expect(err.message).not.toContain(String(keys.app.jwks.keys[0]!.x));
     expect(calls.filter((x) => x.method === 'POST')).toHaveLength(0);
+    // Right shape, junk coordinates: still a DacUsageError, not a raw WebCrypto error.
+    const junk = { kty: 'EC', crv: 'P-256', x: 'AAAA', y: 'AAAA', d: 'AAAA' };
+    const j = client({}, { privateJwk: junk });
+    expect(await j.c.lookup('account:1').catch((e) => e)).toBeInstanceOf(DacUsageError);
   });
 });
