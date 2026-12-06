@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Local development: build the image from this checkout instead of pulling it.
+#   COMPOSE_FILE=compose.yaml:compose.build.yaml docker compose up --build
+services:
+  herodes:
+    build:
+      context: .
+      args:
+        VERSION: 0.0.0-dev
+    image: herodes:local
+    pull_policy: build

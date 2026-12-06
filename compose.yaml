@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Runs the published image on this machine.
+#   cp .env.example .env
+#   docker compose up -d
+#   curl http://127.0.0.1:8080/api/version
+# MongoDB, Redis, the configuration file and the Komodo stack (deploy/komodo/)
+# join in later milestones.
+
+services:
+  herodes:
+    image: ${HERODES_IMAGE:-ghcr.io/symphonic-navigator/herodes:latest}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${HERODES_PORT:-8080}:8080"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: ${HERODES_MEM_LIMIT:-256m}
+    # Herodes prints only static lines (start-up, error classes); keep them small.
+    logging:
+      driver: json-file
+      options: { max-size: 1m, max-file: "2" }
