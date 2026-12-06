@@ -8,7 +8,11 @@
 //
 // Yoti's code samples differ on whitespace: Python serialises without any
 // space between tokens, the JavaScript sample strips every whitespace
-// character. Both are tried; either is something only Yoti's key can sign.
+// character; Python's json.dumps also escapes non-ASCII characters by
+// default. All three are tried; each is something only Yoti's key can sign.
+// A float such as 1.0 cannot be rebuilt from parsed JSON: the sandbox run
+// (sandbox-commercial.yml) cannot receive notifications, so real ones are
+// checked first in staging.
 
 export async function importNotificationKey(pem: string): Promise<CryptoKey> {
   const m = pem.match(/-----BEGIN PUBLIC KEY-----([A-Za-z0-9+/=\s]+)-----END PUBLIC KEY-----/);
@@ -30,8 +34,12 @@ export async function importNotificationKey(pem: string): Promise<CryptoKey> {
 export function signedForms(body: Record<string, unknown>): string[] {
   const { signature: _s, sequence_number: _n, ...rest } = body;
   const compact = JSON.stringify(rest);
-  const stripped = compact.replace(/\s/g, '');
-  return compact === stripped ? [compact] : [compact, stripped];
+  // Python's json.dumps escapes non-ASCII characters by default.
+  const ascii = compact.replace(
+    /[\u0080-\uffff]/g,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  );
+  return [...new Set([compact, compact.replace(/\s/g, ''), ascii])];
 }
 
 export async function verifyNotification(key: CryptoKey, body: unknown): Promise<boolean> {

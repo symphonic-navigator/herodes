@@ -71,7 +71,7 @@ const headers = {
   'yoti-sdk-id': env.YOTI_SDK_ID,
   accept: 'application/json',
 };
-for (const method of ['digital-id', 'age-estimation', 'id-document']) {
+for (const method of ['digital-id', 'age-estimation', 'id-document'] as const) {
   let h: Awaited<ReturnType<YotiDriver['start']>>;
   try {
     h = await driver.start(
@@ -96,7 +96,7 @@ for (const method of ['digital-id', 'age-estimation', 'id-document']) {
   if (!res.ok) continue;
   const r = (await res.json()) as Record<string, unknown>;
   check(`${method}: type OVER`, r.type === 'OVER');
-  check(`${method}: untouched session is pending`, verdictOf(r, h.reference) === 'pending');
+  check(`${method}: untouched session is pending`, verdictOf(r, h.reference, method) === 'pending');
   check(`${method}: reference_id is ours`, r.reference_id === h.reference);
   check(
     `${method}: no age but the threshold`,

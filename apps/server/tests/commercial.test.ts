@@ -140,7 +140,8 @@ describe('yoti through the server', () => {
     const s = (await (await run.b.get('/t/acme/f/status')).json()) as { done: boolean };
     expect(s.done).toBe(false);
     const page = await comeBack(run.b, `/t/acme/drivers/yoti/return?sessionId=${session.id}`);
-    expect(await page.text()).toContain('We couldn&#x27;t confirm that you are 18 or older.');
+    // A failed estimate is no proof of being under 18: "try again", no block.
+    expect(await page.text()).toContain('That didn&#x27;t work.');
   });
 });
 

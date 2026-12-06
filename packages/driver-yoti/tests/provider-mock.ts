@@ -182,7 +182,11 @@ export class YotiMock {
   }
 
   /** The notification Yoti posts for a session, signed in its body. */
-  async notification(s: MockSession, overrides: Record<string, unknown> = {}): Promise<string> {
+  async notification(
+    s: MockSession,
+    overrides: Record<string, unknown> = {},
+    opts: { asciiEscape?: boolean } = {},
+  ): Promise<string> {
     const base = fixture('notification.json');
     const {
       signature: _s,
@@ -199,7 +203,14 @@ export class YotiMock {
       notification_url: s.body.notification_url,
       ...overrides,
     };
-    const signed = JSON.stringify(rest);
+    // Python's json.dumps(separators=(',', ':')) escapes non-ASCII characters by default.
+    const compact = JSON.stringify(rest);
+    const signed = opts.asciiEscape
+      ? compact.replace(
+          /[\u0080-\uffff]/g,
+          (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
+        )
+      : compact;
     const sig = await crypto.subtle.sign(
       { name: 'RSA-PSS', saltLength: 256 - 34 },
       this.#privateKey as CryptoKey,

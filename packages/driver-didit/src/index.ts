@@ -14,7 +14,7 @@
 // (`privacy_erasure`), unless `deleteSessions: false`.
 //
 //   Approved                           → adult
-//   Declined                           → not_adult
+//   Declined                           → not_adult (age estimation: failed)
 //   Abandoned, Expired, Kyc Expired    → failed
 //   Not Started, In Progress, Awaiting User, In Review, Resubmitted → still waiting
 //   any evidence in the decision       → failed
@@ -30,7 +30,15 @@ import type {
   Handover,
   MethodDescriptor,
 } from '@herodes/core';
-import { type Attempt, Attempts, randomReference, type Verdict } from './attempts.js';
+import {
+  type Attempt,
+  Attempts,
+  flowReturnUrl,
+  PROVIDER_TIMEOUT_MS,
+  randomReference,
+  readBody,
+  type Verdict,
+} from './attempts.js';
 import { verifyWebhook } from './signature.js';
 import { type DiditMethod, hasEvidence, isIsoAgeTemplate } from './workflow.js';
 
@@ -161,7 +169,7 @@ const OK = () => new Response('OK\n', { status: 200 });
  */
 export function verdictOf(
   decision: unknown,
-  expected: { session: string; reference: string; workflow: string },
+  expected: { session: string; reference: string; workflow: string; method: DiditMethod },
 ): Verdict {
   if (typeof decision !== 'object' || decision === null || Array.isArray(decision)) {
     return 'failed';
@@ -181,7 +189,9 @@ export function verdictOf(
     case 'approved':
       return 'adult';
     case 'declined':
-      return 'not_adult';
+      // An estimate below the threshold does not show that the person is under
+      // 18, so it must not block them (spec 3.1 step 9, 5.3).
+      return expected.method === 'age-estimation' ? 'failed' : 'not_adult';
     case 'abandoned':
     case 'expired':
     case 'kyc expired':
@@ -219,23 +229,56 @@ export class DiditDriver implements Driver {
 
   async configure(cfg: unknown, ctx: DriverContext): Promise<void> {
     const c = parseConfig(cfg, this.env);
-    // Fail closed: each workflow must be its method's ISO/IEC 27566-1 template, threshold 18.
+    // Fail closed: each workflow must be its method's ISO/IEC 27566-1 template,
+    // threshold 18. A workflow Didit shows to be anything else refuses the
+    // start. One Didit cannot be asked about now (down, timeout) is checked
+    // again before its first session instead, so a Didit outage does not keep
+    // the whole server (and every other tenant) down; no session is created
+    // with it until the check has passed.
     for (const [method, id] of Object.entries(c.workflows) as Array<[DiditMethod, string]>) {
-      const res = await this.fetcher(`${c.apiUrl}/v3/workflows/${id}/`, {
-        headers: { 'x-api-key': c.key, accept: 'application/json' },
-        redirect: 'error',
-      });
-      if (!res.ok) invalid();
-      let workflow: unknown;
-      try {
-        workflow = await res.json();
-      } catch {
-        invalid();
-      }
-      if (!isIsoAgeTemplate(workflow, id, method)) invalid();
+      const check = await this.#checkWorkflow(c, method, id);
+      if (check === 'refused') invalid();
+      if (check === 'unreachable') this.#unchecked.add(method);
     }
     this.#cfg = c;
     this.#ctx = ctx;
+    this.#attempts.setReturnUrl(flowReturnUrl(ctx));
+  }
+
+  async #checkWorkflow(
+    c: Parsed,
+    method: DiditMethod,
+    id: string,
+  ): Promise<'ok' | 'refused' | 'unreachable'> {
+    let res: Response;
+    try {
+      res = await this.fetcher(`${c.apiUrl}/v3/workflows/${id}/`, {
+        headers: { 'x-api-key': c.key, accept: 'application/json' },
+        redirect: 'error',
+        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+      });
+    } catch {
+      return 'unreachable';
+    }
+    if (res.status >= 500 || res.status === 429) return 'unreachable';
+    if (!res.ok) return 'refused';
+    let workflow: unknown;
+    try {
+      workflow = await res.json();
+    } catch {
+      return 'refused';
+    }
+    return isIsoAgeTemplate(workflow, id, method) ? 'ok' : 'refused';
+  }
+
+  /** Workflows not checked at start because Didit could not be reached. */
+  readonly #unchecked = new Set<DiditMethod>();
+  /** Workflows Didit showed, after the start, not to be ISO templates. */
+  readonly #refused = new Set<DiditMethod>();
+
+  /** Workflows still to be checked; for tests. */
+  get uncheckedWorkflows(): number {
+    return this.#unchecked.size;
   }
 
   routes(r: DriverRouter): void {
@@ -268,7 +311,13 @@ export class DiditDriver implements Driver {
       throw new TypeError('unknown didit method');
     }
     const workflow = c.workflows[method];
-    if (!workflow) throw new TypeError('didit method has no workflow');
+    if (!workflow || this.#refused.has(method)) throw new TypeError('didit method not available');
+    if (this.#unchecked.has(method)) {
+      const check = await this.#checkWorkflow(c, method, workflow);
+      if (check === 'refused') this.#refused.add(method);
+      if (check !== 'ok') throw new TypeError('didit workflow not checked');
+      this.#unchecked.delete(method);
+    }
     // Not ZKP, not double-blind; the loader refuses such profiles, this is the backstop.
     if (flow.requires.zkp || flow.requires.doubleBlind) {
       throw new TypeError('method does not meet the profile');
@@ -284,6 +333,7 @@ export class DiditDriver implements Driver {
         callback_method: 'initiator',
       }),
       redirect: 'error',
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
     });
     if (res.status !== 201 && res.status !== 200) throw new TypeError('didit session not created');
     const created = (await res.json()) as { session_id?: unknown; url?: unknown };
@@ -300,8 +350,16 @@ export class DiditDriver implements Driver {
     } catch {
       throw new TypeError('didit session not created');
     }
-    const loopback = parsed.protocol === 'http:' && parsed.hostname === '127.0.0.1';
-    if (parsed.protocol !== 'https:' && !loopback) throw new TypeError('didit session not created');
+    // Didit's own pages only (verify.didit.me); a loopback API (tests) may hand over to loopback.
+    const didit =
+      parsed.protocol === 'https:' &&
+      (parsed.hostname === 'didit.me' || parsed.hostname.endsWith('.didit.me'));
+    const loopback =
+      new URL(c.apiUrl).protocol === 'http:' &&
+      parsed.protocol === 'http:' &&
+      parsed.hostname === '127.0.0.1';
+    if (!didit && !loopback) throw new TypeError('didit session not created');
+    if (parsed.username || parsed.password) throw new TypeError('didit session not created');
     this.#attempts.add(reference, {
       session: session.toLowerCase(),
       method,
@@ -316,6 +374,7 @@ export class DiditDriver implements Driver {
     const res = await this.fetcher(`${c.apiUrl}/v3/session/${a.session}/decision/`, {
       headers: this.#headers(),
       redirect: 'error',
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
     });
     if (res.status === 404) return 'failed';
     if (!res.ok) throw new TypeError('didit unavailable');
@@ -327,6 +386,7 @@ export class DiditDriver implements Driver {
       session: a.session,
       reference,
       workflow: c.workflows[a.method as DiditMethod] ?? '',
+      method: a.method as DiditMethod,
     });
   }
 
@@ -339,6 +399,7 @@ export class DiditDriver implements Driver {
       headers: this.#headers(),
       body: JSON.stringify({ deletion_instruction: 'privacy_erasure' }),
       redirect: 'error',
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
     })
       .then((r) => r.body?.cancel())
       .catch(() => {});
@@ -350,8 +411,8 @@ export class DiditDriver implements Driver {
    */
   async #webhook(req: Request): Promise<Response> {
     const ctx = this.#context();
-    const raw = await req.text();
-    if (raw.length > MAX_BODY) return NOT_FOUND();
+    const raw = await readBody(req, MAX_BODY);
+    if (raw === null) return NOT_FOUND();
     const ok = verifyWebhook(this.#config().secret, raw, req.headers, ctx.clock.now() / 1000);
     if (!ok) return NOT_FOUND();
     const body = ok.body as Record<string, unknown>;

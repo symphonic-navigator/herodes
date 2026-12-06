@@ -13,7 +13,7 @@
 // returns (`evidence_id`, attempts) is dropped in memory and never logged.
 //
 //   COMPLETE                     → adult (age = 18, type OVER, our reference)
-//   FAIL                         → not_adult
+//   FAIL                         → not_adult (age estimation: failed, see verdictOf)
 //   ERROR, CANCELLED, EXPIRED    → failed
 //   PENDING, IN_PROGRESS, PROCESSING → still waiting
 //
@@ -28,7 +28,15 @@ import type {
   Handover,
   MethodDescriptor,
 } from '@herodes/core';
-import { type Attempt, Attempts, randomReference, type Verdict } from './attempts.js';
+import {
+  type Attempt,
+  Attempts,
+  flowReturnUrl,
+  PROVIDER_TIMEOUT_MS,
+  randomReference,
+  readBody,
+  type Verdict,
+} from './attempts.js';
 import { importNotificationKey, verifyNotification } from './signature.js';
 
 export { importNotificationKey, verifyNotification } from './signature.js';
@@ -173,18 +181,40 @@ async function parseConfig(cfg: unknown, env: Env): Promise<Parsed> {
 const NOT_FOUND = () => new Response('Not Found\n', { status: 404 });
 const OK = () => new Response('OK\n', { status: 200 });
 
-/** Maps a result read with the API key to a verdict; anything unexpected fails closed. */
-export function verdictOf(result: unknown, reference: string): Verdict {
+/** Yoti's method names in a result, per method of ours. */
+export const RESULT_METHOD: Record<YotiMethod, string> = {
+  'digital-id': 'DIGITAL_ID',
+  'age-estimation': 'AGE_ESTIMATION',
+  'id-document': 'DOC_SCAN',
+};
+const KNOWN_RESULT_METHODS = new Set(Object.values(RESULT_METHOD));
+
+/**
+ * Maps a result read with the API key to a verdict; anything unexpected
+ * fails closed. A failed age estimation is `failed`, not `not_adult`: an
+ * estimate below the threshold does not show that the person is under 18,
+ * so it must not block them (spec 3.1 step 9, 5.3); they may try another
+ * method at once.
+ */
+export function verdictOf(result: unknown, reference: string, method: YotiMethod): Verdict {
   if (typeof result !== 'object' || result === null) return 'failed';
   const r = result as Record<string, unknown>;
   if (r.type !== undefined && r.type !== 'OVER') return 'failed';
   if (r.reference_id !== undefined && r.reference_id !== reference) return 'failed';
+  // Only the method we asked for; a known other one would carry the wrong assurance.
+  if (
+    typeof r.method === 'string' &&
+    KNOWN_RESULT_METHODS.has(r.method) &&
+    r.method !== RESULT_METHOD[method]
+  ) {
+    return 'failed';
+  }
   switch (r.status) {
     case 'COMPLETE':
       // `age` is the threshold the person passed (type OVER); anything else is not ours.
       return r.age === THRESHOLD ? 'adult' : 'failed';
     case 'FAIL':
-      return 'not_adult';
+      return method === 'age-estimation' ? 'failed' : 'not_adult';
     case 'ERROR':
     case 'CANCELLED':
     case 'EXPIRED':
@@ -221,6 +251,7 @@ export class YotiDriver implements Driver {
   async configure(cfg: unknown, ctx: DriverContext): Promise<void> {
     this.#cfg = await parseConfig(cfg, this.env);
     this.#ctx = ctx;
+    this.#attempts.setReturnUrl(flowReturnUrl(ctx));
   }
 
   routes(r: DriverRouter): void {
@@ -276,6 +307,7 @@ export class YotiDriver implements Driver {
       headers: this.#headers(),
       body: JSON.stringify(body),
       redirect: 'error',
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
     });
     if (!res.ok) throw new TypeError('yoti session not created');
     const created = (await res.json()) as { id?: unknown };
@@ -300,10 +332,11 @@ export class YotiDriver implements Driver {
     const res = await this.fetcher(`${c.apiUrl}/sessions/${encodeURIComponent(a.session)}/result`, {
       headers: this.#headers(),
       redirect: 'error',
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
     });
     if (res.status === 404) return 'failed';
     if (!res.ok) throw new TypeError('yoti unavailable');
-    return verdictOf(await res.json(), reference);
+    return verdictOf(await res.json(), reference, a.method as YotiMethod);
   }
 
   /**
@@ -311,8 +344,8 @@ export class YotiDriver implements Driver {
    * trigger to read the result. An unauthenticated one changes nothing.
    */
   async #notify(req: Request): Promise<Response> {
-    const text = await req.text();
-    if (text.length > MAX_BODY) return NOT_FOUND();
+    const text = await readBody(req, MAX_BODY);
+    if (text === null) return NOT_FOUND();
     let body: unknown;
     try {
       body = JSON.parse(text);
@@ -323,8 +356,9 @@ export class YotiDriver implements Driver {
     const n = body as Record<string, unknown>;
     const ref = typeof n.reference_id === 'string' ? n.reference_id : undefined;
     const a = ref ? this.#attempts.get(ref) : undefined;
-    // The notification must name the session we opened for that reference.
-    if (ref && a && (n.session_id === undefined || n.session_id === a.session)) {
+    // The notification must name the session we opened for that reference (`session_key`, `id`).
+    const named = [n.session_key, n.id].filter((x) => x !== undefined);
+    if (ref && a && named.every((x) => x === a.session)) {
       await this.#attempts.settle(ref);
     }
     // Authenticated: Yoti stops retrying, whether or not the attempt is still ours.

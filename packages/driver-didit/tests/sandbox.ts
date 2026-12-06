@@ -138,7 +138,7 @@ if (created.ok) {
       `     decision status: ${String(d.status)}; fields: ${Object.keys(d).sort().join(', ')}`,
     );
     check('decision of an ISO template carries no evidence', !hasEvidence(d));
-    const v = verdictOf(d, { session, reference, workflow });
+    const v = verdictOf(d, { session, reference, workflow, method: 'id-document' });
     check(`decision maps to adult or pending (got ${v})`, v === 'adult' || v === 'pending');
   }
   const del = await recording(`${apiUrl}/v3/session/${session}/delete/`, {

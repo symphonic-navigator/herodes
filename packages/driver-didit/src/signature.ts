@@ -7,7 +7,8 @@
 // JSON.stringify already do); `X-Signature` is over the raw body. Either is
 // accepted, as Didit's own verification order does; the deprecated
 // `X-Signature-Simple` is not, because it does not cover the body.
-// `X-Timestamp` (epoch seconds) must be within 300 s of now.
+// `X-Timestamp` (epoch seconds) must be within 300 s of now, and so must the
+// signed `timestamp` in the body when it is there (the header is not signed).
 
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
@@ -53,6 +54,13 @@ export function verifyWebhook(
     return null;
   }
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return null;
+  // The header is not signed; the body's own `timestamp` is, and must be fresh too.
+  const signedTs = (body as Record<string, unknown>).timestamp;
+  if (signedTs !== undefined) {
+    if (typeof signedTs !== 'number' || Math.abs(nowSeconds - signedTs) > WEBHOOK_SKEW_SECONDS) {
+      return null;
+    }
+  }
   const v2 = matches(headers.get('x-signature-v2'), hmacHex(secret, canonicalJson(body)));
   const v1 = !v2 && matches(headers.get('x-signature'), hmacHex(secret, raw));
   return v2 || v1 ? { body } : null;

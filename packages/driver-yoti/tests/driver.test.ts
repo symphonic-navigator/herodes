@@ -10,6 +10,7 @@ import { MOCK_API_KEY, MOCK_SDK_ID, YotiMock } from './provider-mock.js';
 
 const BASE = 'https://age.example.org/t/acme/drivers/yoti';
 const RETURN = 'https://age.example.org/t/acme/f/return';
+const BARE = { publicUrl: (p: string) => `${BASE}${p}` } as DriverContext;
 
 async function setup(cfg: Record<string, unknown> = {}) {
   const mock = await new YotiMock().init();
@@ -112,9 +113,9 @@ describe('yoti driver: methods and configuration', () => {
       { ...ok, pollMs: 5 },
     ];
     for (const cfg of bad) {
-      await expect(new YotiDriver(env).configure(cfg, {} as DriverContext)).rejects.toThrow();
+      await expect(new YotiDriver(env).configure(cfg, BARE)).rejects.toThrow();
     }
-    await new YotiDriver(env).configure(ok, {} as DriverContext);
+    await new YotiDriver(env).configure(ok, BARE);
   });
 });
 
@@ -225,9 +226,15 @@ describe('yoti driver: notifications', () => {
 describe('yoti driver: results', () => {
   test('status mapping', () => {
     const r = (status: string, extra: Record<string, unknown> = {}) =>
-      verdictOf({ type: 'OVER', age: 18, reference_id: 'r', status, ...extra }, 'r');
+      verdictOf({ type: 'OVER', age: 18, reference_id: 'r', status, ...extra }, 'r', 'digital-id');
     expect(r('COMPLETE')).toBe('adult');
     expect(r('FAIL')).toBe('not_adult');
+    // A failed estimate is no proof of being under 18: no block.
+    expect(verdictOf({ status: 'FAIL', reference_id: 'r' }, 'r', 'age-estimation')).toBe('failed');
+    expect(verdictOf({ status: 'FAIL', reference_id: 'r' }, 'r', 'id-document')).toBe('not_adult');
+    // Only the method asked for.
+    expect(r('COMPLETE', { method: 'DIGITAL_ID' })).toBe('adult');
+    expect(r('COMPLETE', { method: 'AGE_ESTIMATION' })).toBe('failed');
     for (const st of ['ERROR', 'CANCELLED', 'EXPIRED', 'SOMETHING_NEW'])
       expect(r(st)).toBe('failed');
     for (const st of ['PENDING', 'IN_PROGRESS', 'PROCESSING']) expect(r(st)).toBe('pending');
@@ -235,8 +242,8 @@ describe('yoti driver: results', () => {
     expect(r('COMPLETE', { age: 16 })).toBe('failed');
     expect(r('COMPLETE', { age: 42, type: 'AGE' })).toBe('failed');
     expect(r('COMPLETE', { reference_id: 'other' })).toBe('failed');
-    expect(verdictOf(null, 'r')).toBe('failed');
-    expect(verdictOf('COMPLETE', 'r')).toBe('failed');
+    expect(verdictOf(null, 'r', 'digital-id')).toBe('failed');
+    expect(verdictOf('COMPLETE', 'r', 'digital-id')).toBe('failed');
   });
 
   test('the browser coming back reads the result for the attempt its flow waits on', async () => {
@@ -297,6 +304,43 @@ describe('yoti driver: results', () => {
     expect(s.reports).toEqual([]);
     s.mock.down = false;
     await s.driver.pollOnce();
+    expect(s.reports).toEqual([[reference, 'adult']]);
+  });
+
+  test('after a restart (no attempt in memory) the return still lands on the flow', async () => {
+    const s = await setup();
+    const res = await s.back('unknown-attempt');
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe(RETURN);
+  });
+});
+
+describe('yoti driver: notification hardening', () => {
+  test('a notification naming another session for our reference is ignored', async () => {
+    const s = await setup();
+    const { session } = await started(s);
+    s.mock.finish(session.id, 'COMPLETE');
+    await s.notify(await s.mock.notification(session, { session_key: 'other', id: 'other' }));
+    expect(s.reports).toEqual([]);
+  });
+
+  test('a body over the cap is refused unread', async () => {
+    const s = await setup();
+    await started(s);
+    const res = await s.notify(`{"x":"${'a'.repeat(70_000)}"}`);
+    expect(res.status).toBe(404);
+  });
+
+  test("a notification signed in Python's default form (non-ASCII escaped) verifies", async () => {
+    const s = await setup();
+    const { session, reference } = await started(s);
+    s.mock.finish(session.id, 'COMPLETE');
+    const body = await s.mock.notification(
+      session,
+      { check_type: 'Prüfung' },
+      { asciiEscape: true },
+    );
+    expect((await s.notify(body)).status).toBe(200);
     expect(s.reports).toEqual([[reference, 'adult']]);
   });
 });

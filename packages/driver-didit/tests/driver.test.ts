@@ -26,6 +26,7 @@ import {
 
 const BASE = 'https://age.example.org/t/acme/drivers/didit';
 const RETURN = 'https://age.example.org/t/acme/f/return';
+const BARE = { publicUrl: (p: string) => `${BASE}${p}` } as DriverContext;
 const ENV = { DIDIT_KEY: MOCK_API_KEY, DIDIT_SECRET: MOCK_WEBHOOK_SECRET };
 const OK_CFG = {
   keyEnv: 'DIDIT_KEY',
@@ -129,23 +130,41 @@ describe('didit driver: methods and configuration', () => {
     ];
     for (const cfg of bad) {
       const d = new DiditDriver(ENV, mock.fetch);
-      await expect(
-        d.configure({ ...OK_CFG, apiUrl: mock.apiUrl, ...cfg }, {} as DriverContext),
-      ).rejects.toThrow();
+      await expect(d.configure({ ...OK_CFG, apiUrl: mock.apiUrl, ...cfg }, BARE)).rejects.toThrow();
     }
-    // Didit unreachable at start: refuse too.
-    mock.down = true;
-    await expect(
-      new DiditDriver(ENV, mock.fetch).configure(
-        { ...OK_CFG, apiUrl: mock.apiUrl },
-        {} as DriverContext,
-      ),
-    ).rejects.toThrow();
     mock.down = false;
-    await new DiditDriver(ENV, mock.fetch).configure(
-      { ...OK_CFG, apiUrl: mock.apiUrl },
-      {} as DriverContext,
+    await new DiditDriver(ENV, mock.fetch).configure({ ...OK_CFG, apiUrl: mock.apiUrl }, BARE);
+  });
+
+  test('Didit down at start: the server starts, and the workflow is checked before its first session', async () => {
+    const mock = new DiditMock();
+    const reports: Array<[string, Outcome]> = [];
+    const ctx = context({ now: () => 1_800_000_000_000 }, reports);
+    const flow = {
+      tenant: 'acme',
+      returnUrl: RETURN,
+      requires: { zkp: false, doubleBlind: false },
+    };
+    mock.down = true;
+    const ok = new DiditDriver(ENV, mock.fetch);
+    await ok.configure({ ...OK_CFG, apiUrl: mock.apiUrl }, ctx);
+    expect(ok.uncheckedWorkflows).toBe(2);
+    await expect(ok.start(flow, 'id-document')).rejects.toThrow();
+    mock.down = false;
+    await ok.start(flow, 'id-document');
+    expect(ok.uncheckedWorkflows).toBe(1);
+    expect(mock.sessions).toHaveLength(1);
+    // A KYC workflow found out after the start never gets a session.
+    mock.down = true;
+    const kyc = new DiditDriver(ENV, mock.fetch);
+    await kyc.configure(
+      { ...OK_CFG, workflows: { 'id-document': KYC_WORKFLOW }, apiUrl: mock.apiUrl },
+      ctx,
     );
+    mock.down = false;
+    await expect(kyc.start(flow, 'id-document')).rejects.toThrow();
+    await expect(kyc.start(flow, 'id-document')).rejects.toThrow();
+    expect(mock.sessions).toHaveLength(1);
   });
 
   test('refuses missing secrets, unknown keys and malformed values', async () => {
@@ -167,7 +186,7 @@ describe('didit driver: methods and configuration', () => {
       await expect(
         new DiditDriver(ENV, mock.fetch).configure(
           typeof cfg === 'object' && cfg !== null ? { apiUrl: mock.apiUrl, ...cfg } : cfg,
-          {} as DriverContext,
+          BARE,
         ),
       ).rejects.toThrow();
     }
@@ -336,7 +355,12 @@ describe('didit driver: webhooks', () => {
 });
 
 describe('didit driver: decisions', () => {
-  const expected = { session: 's', reference: 'r', workflow: ID_DOCUMENT_WORKFLOW };
+  const expected = {
+    session: 's',
+    reference: 'r',
+    workflow: ID_DOCUMENT_WORKFLOW,
+    method: 'id-document' as const,
+  };
   const d = (status: string, extra: Record<string, unknown> = {}) =>
     verdictOf(
       { session_id: 's', vendor_data: 'r', workflow_id: ID_DOCUMENT_WORKFLOW, status, ...extra },
@@ -347,6 +371,13 @@ describe('didit driver: decisions', () => {
     expect(d('Approved')).toBe('adult');
     expect(d('APPROVED')).toBe('adult');
     expect(d('Declined')).toBe('not_adult');
+    // A declined estimate is no proof of being under 18: no block.
+    expect(
+      verdictOf(
+        { session_id: 's', vendor_data: 'r', status: 'Declined' },
+        { ...expected, method: 'age-estimation' },
+      ),
+    ).toBe('failed');
     for (const st of ['Abandoned', 'Expired', 'Kyc Expired', 'Something New']) {
       expect(d(st)).toBe('failed');
     }
@@ -433,5 +464,51 @@ describe('didit driver: decisions', () => {
     await Bun.sleep(5);
     expect(session.deleted).toBeUndefined();
     expect(s.mock.requests.some((r) => r.startsWith('DELETE'))).toBe(false);
+  });
+});
+
+describe('didit driver: hardening', () => {
+  test('a stale signed body timestamp is refused even with a fresh header', async () => {
+    const s = await setup();
+    const { session } = await started(s);
+    s.mock.finish(session.id, 'Approved');
+    const now = s.nowSeconds();
+    const w = s.mock.webhook(session, { nowSeconds: now, overrides: { timestamp: now - 3600 } });
+    expect((await s.webhook(w)).status).toBe(404);
+    expect(s.reports).toEqual([]);
+  });
+
+  test('a hand-over URL outside Didit is refused', async () => {
+    const mock = new DiditMock();
+    const evil = (async (input: string | URL | Request, init?: RequestInit) => {
+      const res = await mock.fetch(input, init);
+      if (new URL(String(input instanceof Request ? input.url : input)).pathname !== '/v3/session/')
+        return res;
+      const body = (await res.json()) as Record<string, unknown>;
+      return new Response(JSON.stringify({ ...body, url: 'https://evil.example/phish' }), {
+        status: 201,
+      });
+    }) as typeof fetch;
+    const d = new DiditDriver(ENV, evil);
+    await d.configure({ ...OK_CFG, apiUrl: mock.apiUrl }, context({ now: () => 0 }, []));
+    await expect(
+      d.start(
+        { tenant: 'acme', returnUrl: RETURN, requires: { zkp: false, doubleBlind: false } },
+        'id-document',
+      ),
+    ).rejects.toThrow();
+  });
+
+  test('a body over the cap is refused unread', async () => {
+    const s = await setup();
+    const res = await s.webhook({ body: `{"x":"${'a'.repeat(300_000)}"}`, headers: {} });
+    expect(res.status).toBe(404);
+  });
+
+  test('after a restart (no attempt in memory) the return still lands on the flow', async () => {
+    const s = await setup();
+    const res = await s.back('unknown-attempt');
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe(RETURN);
   });
 });

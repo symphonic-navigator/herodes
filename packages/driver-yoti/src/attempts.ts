@@ -45,6 +45,43 @@ export function seeOther(location: string): Response {
   });
 }
 
+/** Every call to a provider gives up after this long (a stalled read must not stall the poll). */
+export const PROVIDER_TIMEOUT_MS = 10_000;
+
+/**
+ * Reads a request body of at most `max` bytes, or null: the declared length is
+ * checked first, and the stream is cut off at the cap, so a large body is
+ * never held in memory.
+ */
+export async function readBody(req: Request, max: number): Promise<string | null> {
+  const declared = Number(req.headers.get('content-length') ?? '0');
+  if (!Number.isFinite(declared) || declared > max) return null;
+  if (!req.body) return '';
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > max) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return null;
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+/** The tenant's flow return (`<issuer>/f/return`), from the driver's own mount. */
+export function flowReturnUrl(ctx: DriverContext): string {
+  return ctx.publicUrl('/').replace(/\/drivers\/[^/]+\/$/, '/f/return');
+}
+
 export function randomReference(): string {
   return Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64url');
 }
@@ -53,7 +90,7 @@ export class Attempts {
   readonly #open = new Map<string, Attempt>();
   #timer: ReturnType<typeof setTimeout> | null = null;
   #polling = false;
-  /** Where browsers go back to; the same for every flow of the tenant. */
+  /** Where browsers go back to: the tenant's flow return, the same for every flow. */
   #returnUrl: string | null = null;
 
   constructor(
@@ -64,6 +101,11 @@ export class Attempts {
     private readonly ended: (attempt: Attempt) => void,
     private readonly pollMs: () => number,
   ) {}
+
+  /** Sets the tenant's flow return, so a return after a restart still lands on the flow. */
+  setReturnUrl(url: string): void {
+    this.#returnUrl = url;
+  }
 
   add(reference: string, attempt: Attempt): void {
     const now = this.ctx().clock.now();

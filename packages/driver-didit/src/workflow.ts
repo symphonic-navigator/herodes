@@ -90,23 +90,36 @@ const EVIDENCE = new Set([
   'videos',
 ]);
 
-function present(v: unknown): boolean {
-  if (v === null || v === undefined || v === '' || v === false) return false;
-  if (Array.isArray(v)) return v.length > 0;
-  if (typeof v === 'object') return Object.keys(v as object).length > 0;
-  return true;
+function scalar(v: unknown): boolean {
+  return (typeof v === 'string' && v !== '') || typeof v === 'number' || v === true;
 }
 
-/** Whether anything in a decision is evidence about the person (fail closed). */
-export function hasEvidence(value: unknown, depth = 0): boolean {
+/** Presigned media links carry images whatever their key. */
+function mediaLink(v: string): boolean {
+  if (!/^https?:\/\//i.test(v)) return false;
+  return (
+    /\.(jpe?g|png|webp|heic|mp4|webm|mov)(\?|$)/i.test(v) ||
+    /[?&](X-Amz-Signature|Signature|sig|token)=/i.test(v)
+  );
+}
+
+/**
+ * Whether anything in a decision is evidence about the person (fail closed):
+ * a value (a string, number or `true`) under one of the evidence keys, at any
+ * depth, or a media link anywhere. An evidence key that only holds an object
+ * (`age_estimation: { status: "Approved" }`) is looked into, not refused.
+ */
+export function hasEvidence(value: unknown, depth = 0, underEvidence = false): boolean {
   if (depth > 32) return true;
-  if (Array.isArray(value)) return value.some((v) => hasEvidence(v, depth + 1));
+  if (typeof value === 'string' && mediaLink(value)) return true;
+  if (underEvidence && scalar(value)) return true;
+  if (Array.isArray(value)) return value.some((v) => hasEvidence(v, depth + 1, underEvidence));
   if (typeof value !== 'object' || value === null) return false;
   for (const [k, v] of Object.entries(value)) {
-    if (EVIDENCE.has(k) && present(v)) return true;
-    // Presigned media links carry images whatever their key.
-    if (typeof v === 'string' && /^https?:\/\/\S+\.(jpe?g|png|webp|mp4|webm)(\?|$)/i.test(v)) {
-      return true;
+    if (EVIDENCE.has(k) && scalar(v)) return true;
+    if (EVIDENCE.has(k) && Array.isArray(v)) {
+      if (hasEvidence(v, depth + 1, true)) return true;
+      continue;
     }
     if (hasEvidence(v, depth + 1)) return true;
   }
