@@ -15,6 +15,8 @@ import { DEFAULT_RATE_LIMITS } from '../ratelimit.js';
 import schema from './schema.json' with { type: 'json' };
 import type { AppConfig, HerodesConfig, ProfileConfig, TenantConfig } from './types.js';
 
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
+
 type Env = Record<string, string | undefined>;
 
 const ajv = new Ajv2020({ strict: true, allErrors: false });
@@ -129,13 +131,18 @@ function checkApp(
     } catch {
       throw new ConfigError('a return URI is not an absolute URL');
     }
+    // Plain http only for loopback hosts, for an app in local development (as
+    // the reference client allows a loopback issuer); never for a real host.
+    const loopbackHttp = url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname);
     if (
-      url.protocol !== 'https:' ||
+      (url.protocol !== 'https:' && !loopbackHttp) ||
       url.hash !== '' ||
       url.username !== '' ||
       url.password !== ''
     ) {
-      throw new ConfigError('a return URI must be https without fragment or credentials');
+      throw new ConfigError(
+        'a return URI must be https (http only for loopback) without fragment or credentials',
+      );
     }
   }
   for (const [name, profile] of Object.entries(app.profiles)) {

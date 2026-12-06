@@ -313,9 +313,14 @@ describe('loadConfig', () => {
     refuses((c) => delete c.tenants.acme.drivers.eudi);
   });
 
-  test('return URIs must be absolute https, without fragment, at most 512 characters', () => {
+  test('return URIs must be absolute https (http on loopback), without fragment, at most 512 characters', () => {
     refuses((c) => shop(c).returnUris.push('http://shop.acme.example/age/return'));
     refuses((c) => shop(c).returnUris.push('/age/return'));
+    refuses((c) => shop(c).returnUris.push('http://localhost.example/age/return'));
+    // Plain http only on a loopback host, for an app in local development.
+    const local = example();
+    shop(local).returnUris.push('http://127.0.0.1:3000/return', 'http://localhost:3000/return');
+    expect(() => load(local)).not.toThrow();
     refuses((c) => shop(c).returnUris.push('https://shop.acme.example/r#x'));
     const at512 = `https://shop.acme.example/${'a'.repeat(512 - 26)}`;
     expect(at512.length).toBe(512);

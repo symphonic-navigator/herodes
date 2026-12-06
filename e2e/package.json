@@ -11,6 +11,8 @@
   "devDependencies": {
     "@herodes/core": "workspace:*",
     "@herodes/dac-client": "workspace:*",
+    "@herodes/dac-conformance": "workspace:*",
+    "@herodes/example-app": "workspace:*",
     "@herodes/driver-eudi": "workspace:*",
     "@herodes/server": "workspace:*",
     "@types/bun": "1.4.5",

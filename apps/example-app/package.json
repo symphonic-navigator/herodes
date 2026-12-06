@@ -1,0 +1,24 @@
+{
+  "name": "@herodes/example-app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A tiny app that delegates its age check through DAC v1: a sign-up gate and an existing-account gate.",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "start": "bun src/main.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@herodes/dac-client": "workspace:*",
+    "hono": "4.13.23"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "typescript": "5.9.3"
+  }
+}

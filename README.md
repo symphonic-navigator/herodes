@@ -4,7 +4,7 @@ Herod ordered the children killed; this service only turns them away. The name i
 
 Herodes is a small self-hosted service that answers one question for any number of apps: **is the person behind this identifier a verified adult?** Apps hand the person to Herodes, Herodes lets them prove their age through a pluggable proof source (EU age verification app, EUDI wallets, Yoti, Didit), keeps only the result, and gives the app a signed `confirmed` or `not_confirmed`. Nothing more.
 
-Status: milestones 0 to 7 and 9 of the [plan](docs/plan.md): repository, CI and image; the DAC v1 JSON Schemas and test vectors; the reference client `@herodes/dac-client`; the storage formats v1 (`@herodes/formats`); the core with the whole DAC API (`@herodes/core`): configuration, pushed requests, flows, records, codes, signed answers, lookup and deletion; and the **hosted pages** (React rendered on the server, Tailwind) with email confirmation by code, the blocking page in both variants, method choice, waiting and every exit, tested end to end in Chromium; and **abuse and cost protection**: rate limits (spec 5.1, with the code limit per address across every flow and the deletion page), the mandatory cost cap for paid drivers, paid blocks, daily statistics, the hosted deletion page and the operator CLI; and the first real proof source, the **`eudi` driver** (`@herodes/driver-eudi`): the EU age verification app and EUDI wallets through the official verifier sidecar, same-device and by QR code. The **mock driver** (`@herodes/driver-mock`) serves tests and development. The conformance suite and example app follow in milestone 8, the commercial drivers in 10.
+Status: milestones 0 to 9 of the [plan](docs/plan.md): repository, CI and image; the DAC v1 JSON Schemas and test vectors; the reference client `@herodes/dac-client`; the storage formats v1 (`@herodes/formats`); the core with the whole DAC API (`@herodes/core`): configuration, pushed requests, flows, records, codes, signed answers, lookup and deletion; and the **hosted pages** (React rendered on the server, Tailwind) with email confirmation by code, the blocking page in both variants, method choice, waiting and every exit, tested end to end in Chromium; and **abuse and cost protection**: rate limits (spec 5.1, with the code limit per address across every flow and the deletion page), the mandatory cost cap for paid drivers, paid blocks, daily statistics, the hosted deletion page and the operator CLI; the **conformance suite** `@herodes/dac-conformance`, which checks any DAC service or client against the contract (Herodes passes it, in process and in Chromium), and the **example app**, which puts a sign-up and an existing-account gate behind Herodes; and the first real proof source, the **`eudi` driver** (`@herodes/driver-eudi`): the EU age verification app and EUDI wallets through the official verifier sidecar, same-device and by QR code. The **mock driver** (`@herodes/driver-mock`) serves tests and development. The commercial drivers follow in milestone 10.
 
 | Document | What it is |
 |---|---|
@@ -15,6 +15,9 @@ Status: milestones 0 to 7 and 9 of the [plan](docs/plan.md): repository, CI and 
 | [spec/dac-v1.md](spec/dac-v1.md) | Delegated Age Check v1, the app contract (MIT) |
 | [spec/v1/](spec/v1/README.md) | DAC v1 JSON Schemas and test vectors (MIT) |
 | [packages/dac-client/](packages/dac-client/README.md) | Reference client for apps (MIT) |
+| [packages/dac-conformance/](packages/dac-conformance/README.md) | Conformance suite for DAC services and clients (MIT) |
+| [docs/integration.md](docs/integration.md) | Integrating an app: gates, the five sign-in cases, lookup |
+| [apps/example-app/](apps/example-app/README.md) | Example app with a sign-up and an existing-account gate (MIT) |
 | [config/herodes.example.yaml](config/herodes.example.yaml) | Example configuration (mock driver; `eudi` commented) |
 | [docs/copy.md](docs/copy.md) | Text of the blocking and hosted pages |
 | [docs/reviews/2026-12-06-blue-team.md](docs/reviews/2026-12-06-blue-team.md) | Blue-team review of the brief |
@@ -31,6 +34,8 @@ pnpm e2e                               # the browser flow in Chromium (once: pnp
 pnpm --filter @herodes/core test       # configuration, keys, answers, semaphore, statistics (needs MongoDB)
 pnpm --filter @herodes/spec test       # DAC schemas against their vectors
 pnpm --filter @herodes/dac-client test # reference client against the vectors and a fake service
+pnpm --filter @herodes/dac-conformance test   # client suite against the reference client and broken clients
+pnpm --filter @herodes/example-app test       # the five sign-in cases of docs/integration.md
 bun run scripts/generate-dac-vectors.ts   # regenerate spec/v1/vectors (format changes only, with a new version)
 pnpm --filter @herodes/formats test    # storage formats against packages/formats/vectors/v1
 bun run scripts/generate-format-vectors.ts   # regenerate them (format changes only, with a new version byte)
