@@ -231,4 +231,6 @@ This brief was written from a strategy conversation. These points were **not** c
 4. Copy: `docs/copy.md`, accepted as a draft; the blocking-page variant is chosen per app in Herodes. See 3.6.
 5. Cost cap: required per paid driver, counted in verifications, example 20 per day and 300 per month. See 3.4.
 
+A blue-team review of this version, including a check against current EU requirements, is in `docs/reviews/2026-12-06-blue-team.md`. Its must-fix items (M1 to M5) and the Article 19 point on the copy go into the spec.
+
 Nothing is open. Next step per section 8: spec.
