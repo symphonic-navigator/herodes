@@ -7,8 +7,15 @@ WORKDIR /src
 RUN npm install -g pnpm@10.34.9 bun@1.4.5
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY apps/server/package.json apps/server/
+COPY packages/core/package.json packages/core/
+COPY packages/dac-client/package.json packages/dac-client/
+COPY packages/driver-mock/package.json packages/driver-mock/
+COPY packages/formats/package.json packages/formats/
+COPY spec/package.json spec/
 RUN pnpm install --frozen-lockfile --filter @herodes/server...
 COPY tsconfig.base.json ./
+COPY spec spec
+COPY packages packages
 COPY apps apps
 RUN pnpm --filter @herodes/server build
 

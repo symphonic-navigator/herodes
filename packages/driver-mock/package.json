@@ -1,0 +1,22 @@
+{
+  "name": "@herodes/driver-mock",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Herodes mock driver: always pass, always fail, fail technically, slow, paid, zkp. For tests and development.",
+  "license": "AGPL-3.0-or-later",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "bun test --timeout 30000"
+  },
+  "dependencies": {
+    "@herodes/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "typescript": "5.9.3"
+  }
+}

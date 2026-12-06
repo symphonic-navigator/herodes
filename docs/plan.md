@@ -358,6 +358,8 @@ Mock methods: `mock:pass`, `mock:fail` (not adult), `mock:error` (failed), `mock
 
 ### Task 6.1: Page rendering and headers
 
+> Note from milestone 5: `apps/server/src/pages.ts` renders the flow pages as plain HTML with the spec 7.1 headers; replace it here. The flow engine (`packages/core/src/flow.ts`) returns a view per step, including the new `timeout` page (`docs/copy.md`). The identifier step (`step: 'identifier'`) is where Task 6.2's email confirmation plugs in: after the code is confirmed, call the same path as a vouched subject (`afterIdentifier`).
+
 **Files:** `apps/server/src/pages/{layout,blocking,email,code,methods,wallet,waiting,confirmed,not-confirmed,no-method,busy,invalid-link,failed,delete}.tsx`, `apps/server/src/pages/styles.css`, `apps/server/src/http.ts` (headers); Test `apps/server/tests/pages.test.ts`.
 
 **Interfaces:** Produces `renderPage(page: PageName, vars: PageVars): string` and `pageResponse(html, opts)` setting the spec 7.1 headers; copy as constants in `apps/server/src/pages/copy.ts`, taken verbatim from `docs/copy.md` plus the spec 7.4 additions (which this task also adds to `docs/copy.md`). Tailwind CSS compiled into `dist/styles.css` and served from `/assets/` with a content hash.

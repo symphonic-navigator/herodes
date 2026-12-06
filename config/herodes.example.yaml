@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Example configuration for local development (docs/spec.md 8.1). It serves one
+# tenant `demo` with the mock driver only: no real age check happens. Secrets are
+# never in this file, only the names of the environment variables that hold them
+# (see .env.example). `herodes check-config` validates it.
+#
+# The app `shop` uses the TEST-ONLY key of spec/v1/vectors/keys.json, whose
+# private part is public: never register it anywhere real.
+
+publicUrl: http://127.0.0.1:8080
+tenants:
+  demo:
+    operator: Demo Operator
+    regulation: "EU rules on protecting minors online: the Digital Services Act and the proposed EU KIDS Act, which explicitly covers small providers"
+    complaintContact: https://operator.example/contact
+    feedbackUrl: null
+    secretEnv: HERODES_DEMO_SECRET
+    signingKeysEnv: HERODES_DEMO_SIGNING_KEYS
+    reverifyDays: null
+    inactivityDays: 730
+    paidBlockDays: null
+    drivers:
+      mock: { slowMs: 3000, costCap: { perDay: 20, perMonth: 300 } }
+    apps:
+      shop:
+        product: Demo Shop
+        maliciousCompliance: true
+        rememberConfirmations: true
+        keys:
+          - kid: shop-test-1
+            jwk:
+              {
+                kty: EC,
+                crv: P-256,
+                x: "Ovj7mY0FT-Cm5oxx58vVm3GupUu6eJJFfYpvsiYSwCQ",
+                y: "wXddsIoTKimotRlfd73msFjpCL8wn1gSAKeoY4RY_18",
+              }
+        returnUris: [https://shop.example.com/age/return]
+        defaultProfile: test
+        profiles:
+          test:
+            methods: [mock:pass, mock:fail, mock:error, mock:slow]
+            fallback: [mock:paid]
+          eu-strict:
+            euCertifiedOnly: true
+            zkpOnly: true
+            doubleBlindOnly: true
+            methods: [mock:zkp]

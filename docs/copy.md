@@ -93,7 +93,13 @@ Please try again in a minute.
 ### Link no longer valid
 **This link has expired.**
 Go back to {product} and start again.
+*(When {product} is not known, for an unknown request link: "Go back to where you came from and start again.")*
 *(No link: without a valid request we do not know where to send you.)*
+
+### Timed out (flow idle 15 minutes or older than 30)
+**This took too long.**
+Nothing was saved.
+[Back to {product}] *(ends the check; {product} is told "not confirmed", DAC 6)*
 
 ### On every page of a running flow
 [Back to {product}] *(ends the check; {product} is told "not confirmed")*

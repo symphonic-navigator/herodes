@@ -1,0 +1,30 @@
+{
+  "name": "@herodes/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Herodes core: configuration, driver API, DAC message checks, flows, records, codes and answers.",
+  "license": "AGPL-3.0-or-later",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "bun test --timeout 30000"
+  },
+  "dependencies": {
+    "@herodes/dac-client": "workspace:*",
+    "@herodes/formats": "workspace:*",
+    "@herodes/spec": "workspace:*",
+    "@noble/hashes": "2.4.0",
+    "ajv": "8.20.0",
+    "ioredis": "5.11.1",
+    "jose": "6.3.0",
+    "mongodb": "7.10.0",
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "typescript": "5.9.3"
+  }
+}
