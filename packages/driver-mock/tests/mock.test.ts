@@ -29,17 +29,18 @@ async function setup(cfg: Record<string, unknown> = {}) {
 }
 
 describe('mock driver', () => {
-  test('declares its seven methods; only paid is paid, only zkp is certified, ZKP and double-blind', () => {
+  test('declares its eight methods; only paid and paid-error are paid, only zkp is certified, ZKP and double-blind', () => {
     expect(MOCK_METHODS.map((m) => m.id)).toEqual([
       'pass',
       'fail',
       'error',
       'slow',
       'paid',
+      'paid-error',
       'zkp',
       'broken',
     ]);
-    expect(MOCK_METHODS.filter((m) => m.paid).map((m) => m.id)).toEqual(['paid']);
+    expect(MOCK_METHODS.filter((m) => m.paid).map((m) => m.id)).toEqual(['paid', 'paid-error']);
     const zkp = MOCK_METHODS.find((m) => m.id === 'zkp');
     expect([zkp?.euCertified, zkp?.zkp, zkp?.doubleBlind]).toEqual([true, true, true]);
   });

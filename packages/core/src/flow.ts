@@ -54,6 +54,8 @@ export const FLOW_GRACE_SECONDS = 30 * 60;
 /** Free methods stay blocked this long after `not_adult` (spec 5.3). */
 export const BLOCK_SECONDS = 24 * 60 * 60;
 const DAY = 86_400;
+/** Paid sessions one flow may start ("Try again" included), spec 5.4. */
+const PAID_PER_FLOW = 2;
 
 export type Step =
   | 'blocking'
@@ -94,6 +96,9 @@ export interface FlowState {
   ck?: string;
   /** Paid methods blocked until (spec 5.3), from the record. */
   pu?: number;
+  /** Paid sessions this flow started, and whether a paid-session limit was hit (spec 5.4). */
+  pn?: number;
+  pq?: true;
   started: number;
   touched: number;
 }
@@ -438,7 +443,10 @@ export class FlowEngine {
     const profile = l.app.config.profiles[l.flow.profile];
     if (!profile) return { main: [], fallback: [], capped: false };
     const now = this.now();
-    const paidBlocked = l.flow.pu !== undefined && l.flow.pu > now;
+    const paidBlocked =
+      (l.flow.pu !== undefined && l.flow.pu > now) ||
+      l.flow.pq === true ||
+      (l.flow.pn ?? 0) >= PAID_PER_FLOW;
     const all = [...profile.methods, ...(profile.fallback ?? [])];
     const paidDrivers = new Set(
       all.filter((id) => tenant.methods.get(id)?.paid).map((id) => id.slice(0, id.indexOf(':'))),
@@ -460,6 +468,24 @@ export class FlowEngine {
     const main = profile.methods.filter(usable);
     const fallback = (profile.fallback ?? []).filter(usable);
     return { main, fallback, capped };
+  }
+
+  /**
+   * Counts a paid session against the per-flow, per-client and per-identifier
+   * limits (spec 5.4) and says whether it may start. The identifier is the
+   * flow's derived lookup id, so Redis sees it only under the limiter's key.
+   */
+  private async paidAllowed(tenant: Tenant, l: Loaded, client: string): Promise<boolean> {
+    if ((l.flow.pn ?? 0) >= PAID_PER_FLOW) return false;
+    const now = this.now();
+    const limiter = this.deps.limiter;
+    if (!(await limiter.hit(tenant, { kind: 'paid_client', value: client }, now))) return false;
+    if (l.flow.lid) {
+      const ok = await limiter.hit(tenant, { kind: 'paid_identifier', value: l.flow.lid }, now);
+      if (!ok) return false;
+    }
+    l.flow.pn = (l.flow.pn ?? 0) + 1;
+    return true;
   }
 
   /** `entering`: the flow just reached the method choice, so a reached cap is counted once (5.6). */
@@ -739,11 +765,16 @@ export class FlowEngine {
   }
 
   /** The person picks a method (step 6 to 7). */
-  choose(tenant: Tenant, cookie: string | null, method: string): Promise<FlowView> {
-    return this.guard(tenant, () => this.chooseIn(tenant, cookie, method));
+  choose(tenant: Tenant, cookie: string | null, method: string, client: string): Promise<FlowView> {
+    return this.guard(tenant, () => this.chooseIn(tenant, cookie, method, client));
   }
 
-  private async chooseIn(tenant: Tenant, cookie: string | null, method: string): Promise<FlowView> {
+  private async chooseIn(
+    tenant: Tenant,
+    cookie: string | null,
+    method: string,
+    client: string,
+  ): Promise<FlowView> {
     const l = await this.load(tenant, cookie);
     if (!l) return this.invalid(tenant);
     if (this.timedOut(l.flow)) return this.page(tenant, l, 'timeout');
@@ -754,6 +785,15 @@ export class FlowEngine {
     const driver = tenant.drivers.get(driverId);
     const profile = l.app.config.profiles[l.flow.profile];
     if (!driver || !profile) return this.render(tenant, l);
+    // Spec 5.4: one person must not use up the cap for everyone. Paid sessions are limited
+    // per flow, per client address and per identifier; past a limit, paid methods are no
+    // longer offered in this flow, as at the cap.
+    if (tenant.methods.get(method)?.paid && !(await this.paidAllowed(tenant, l, client))) {
+      l.flow.pq = true;
+      l.flow.step = 'methods';
+      await this.save(tenant, l);
+      return this.methodsPage(tenant, l);
+    }
     // Spec 5.4: a paid session is counted when it is created, and only while the cap has room.
     if (
       tenant.methods.get(method)?.paid &&

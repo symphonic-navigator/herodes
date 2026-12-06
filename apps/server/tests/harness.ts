@@ -73,6 +73,8 @@ export async function baseConfig(): Promise<Json> {
         'lookupPerMinute',
         'codesPerAddressPerHour',
         'codesPerClientPerHour',
+        'paidPerClientPerDay',
+        'paidPerIdentifierPerDay',
       ].map((k) => [k, 1_000_000]),
     ),
     tenants: {

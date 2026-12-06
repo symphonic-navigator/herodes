@@ -172,6 +172,8 @@ All counters in Redis with TTLs. Client addresses and identifiers reach Redis on
 | per app, `lookup` and `delete` together (S2) | 600 / minute, lookups counted per day in statistics | `lookupPerMinute` |
 | per address, code sending (M5, S1) | 3 / hour | `codesPerAddressPerHour` |
 | per client address, code sending | 10 / hour | `codesPerClientPerHour` |
+| per client address, paid sessions started (5.4) | 10 / UTC day | `paidPerClientPerDay` |
+| per authenticated identifier, paid sessions started (5.4) | 3 / UTC day | `paidPerIdentifierPerDay` |
 
 Milestone 7 added the rows for the API (DAC 8 asks for limits on every endpoint per app and per client address): an app's server sends all its requests from few addresses, so the browser row (60 / minute) cannot apply to it; driver callbacks and the waiting page's poll (every 2 seconds) count there too. Windows are fixed and aligned to UTC (minute, 10 minutes, hour); a hit over the limit still counts. Every limit is configuration (`rateLimits`, section 8.1) with this table as defaults.
 
@@ -196,6 +198,8 @@ Required for every paid method (`paid: true`): `perDay` and `perMonth` counts of
 - Counters live in MongoDB (`costs`, per tenant, driver and window): they must survive restarts, otherwise a restart resets the month. They hold counts only.
 - When the cap is reached, paid methods are left out for everyone until the window resets. No mark on individuals.
 - Milestone 7 details: the cap is required for **every driver that offers a paid method**, whether a profile uses one or not. The session is reserved against both windows (MongoDB `$inc` guarded by the cap, `costs` documents `{ _id: "<tenant>:<driver>:d:<YYYY-MM-DD>" | "…:m:<YYYY-MM>", n, x }`) right before the driver starts it; a reservation refused because someone else took the last one sends the person back to the method choice without that method. A reservation stays counted when the driver then fails, because the provider may bill it. A flow already past the choice finishes after its window closes. The statistic `cap_reached` counts flows that met a reached cap (on reaching the method choice, and on a refused reservation), at most once per flow.
+
+- **One person must not use up the cap for everyone** (milestone 11, second blue-team review). A flow starts at most two paid sessions ("Try again" included); paid sessions also count per client address and per authenticated identifier (its `lookup_id`, under the rate limiter's daily HMAC key) per UTC day (5.1). Past any of these, the flow no longer offers paid methods, exactly as at the cap: free methods stay, and with none left the S8 page appears.
 
 ### 5.5 Nobody locked out silently (S8)
 

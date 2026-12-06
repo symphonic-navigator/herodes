@@ -157,7 +157,7 @@ describe('one flow, one code (concurrent requests in one browser)', () => {
     // Both load the flow before either writes: `choose` needs more round trips,
     // so `back` finishes the flow while `choose` is still working on its copy.
     const [chosen, back] = await Promise.all([
-      h.core.flows.choose(tenant, cookie, 'mock:pass'),
+      h.core.flows.choose(tenant, cookie, 'mock:pass', '192.0.2.1'),
       h.core.flows.back(tenant, cookie),
     ]);
     expect(back.kind).toBe('redirect');

@@ -35,7 +35,9 @@
         "tokenPerMinute": { "$ref": "#/$defs/rate" },
         "lookupPerMinute": { "$ref": "#/$defs/rate" },
         "codesPerAddressPerHour": { "$ref": "#/$defs/rate" },
-        "codesPerClientPerHour": { "$ref": "#/$defs/rate" }
+        "codesPerClientPerHour": { "$ref": "#/$defs/rate" },
+        "paidPerClientPerDay": { "$ref": "#/$defs/rate" },
+        "paidPerIdentifierPerDay": { "$ref": "#/$defs/rate" }
       }
     },
     "derivation": {

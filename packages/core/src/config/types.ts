@@ -92,6 +92,10 @@ export interface RateLimitConfig {
   codesPerAddressPerHour: number;
   /** Per client address, codes sent, per hour. */
   codesPerClientPerHour: number;
+  /** Per client address, paid sessions started, per UTC day (cost cap protection). */
+  paidPerClientPerDay: number;
+  /** Per authenticated identifier, paid sessions started, per UTC day. */
+  paidPerIdentifierPerDay: number;
 }
 
 export interface HerodesConfig {

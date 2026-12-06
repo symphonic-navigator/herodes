@@ -59,6 +59,7 @@ One YAML file (`HERODES_CONFIG`, default `/config/herodes.yaml`), validated agai
 | `rateLimits.startPer10Minutes` | no | 10 | `start` per client address. |
 | `rateLimits.parPerMinute`, `rateLimits.tokenPerMinute`, `rateLimits.lookupPerMinute` | no | 600 each | Per app (`lookupPerMinute` counts `lookup` and `delete` together). |
 | `rateLimits.codesPerAddressPerHour`, `rateLimits.codesPerClientPerHour` | no | 3, 10 | Code mails per email address and per client address, across every flow and the deletion page. |
+| `rateLimits.paidPerClientPerDay`, `rateLimits.paidPerIdentifierPerDay` | no | 10, 3 | Paid sessions started per client address and per identifier per UTC day; a flow starts at most two. Past a limit the flow offers no paid method, so one person cannot use up the cost cap. |
 | `derivation.concurrency`, `derivation.queue` | no | 2, 16 | Concurrent Argon2id derivations and waiting ones; beyond that "busy" (spec 4.2). Each running derivation takes 64 MiB. |
 | `tenants.<t>` | yes | | A tenant: one legal entity, `[a-z0-9-]{1,32}`, in URLs as `/t/<t>/`. Nothing is shared between tenants. |
 | `tenants.<t>.operator` | yes | | The operator's name, shown on the hosted pages. |
