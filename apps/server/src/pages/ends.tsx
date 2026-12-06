@@ -74,7 +74,8 @@ export function Busy({ ctx, product }: { ctx: PageContext; product: string }) {
     <>
       <Heading>{COPY.busy.heading}</Heading>
       <P>{COPY.busy.body}</P>
-      <Back tenant={ctx.tenant} product={product} />
+      {/* The deletion page has no app to go back to. */}
+      {ctx.product ? <Back tenant={ctx.tenant} product={product} /> : null}
     </>
   );
 }
@@ -122,6 +123,16 @@ export function InvalidLink({ ctx }: { ctx: PageContext }) {
     <>
       <Heading>{COPY.invalidLink.heading}</Heading>
       <P>{COPY.invalidLink.body(ctx.product)}</P>
+    </>
+  );
+}
+
+/** Over a rate limit (spec 5.1, DAC 8): static, no link, no detail. */
+export function SlowDown() {
+  return (
+    <>
+      <Heading>{COPY.slowDown.heading}</Heading>
+      <P>{COPY.slowDown.body}</P>
     </>
   );
 }

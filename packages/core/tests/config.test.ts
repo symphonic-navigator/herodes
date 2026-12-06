@@ -236,6 +236,35 @@ describe('loadConfig', () => {
     refuses((c) => delete c.tenants.acme.drivers.yoti.costCap);
   });
 
+  test('a driver with paid methods needs a costCap even when no profile uses them (spec 5.4)', () => {
+    const e = refuses((c) => {
+      delete c.tenants.acme.drivers.yoti.costCap;
+      for (const p of Object.values(shop(c).profiles) as Any[]) {
+        p.methods = p.methods.filter((m: string) => !m.startsWith('yoti:'));
+        p.fallback = (p.fallback ?? []).filter((m: string) => !m.startsWith('yoti:'));
+      }
+      delete shop(c).profiles['commercial-only'];
+    });
+    expect(e.message).toContain('costCap');
+  });
+
+  test('rate limits default to the spec table and may be overridden', () => {
+    const loaded = load(example());
+    expect(loaded.rateLimits.clientPerMinute).toBe(60);
+    expect(loaded.rateLimits.codesPerAddressPerHour).toBe(3);
+    const cfg = example();
+    cfg.rateLimits = { parPerMinute: 100 };
+    const edited = load(cfg);
+    expect(edited.rateLimits.parPerMinute).toBe(100);
+    expect(edited.rateLimits.startPer10Minutes).toBe(10);
+    refuses((c) => {
+      c.rateLimits = { clientPerMinute: 0 };
+    });
+    refuses((c) => {
+      c.rateLimits = { perFortnight: 3 };
+    });
+  });
+
   test('euCertifiedOnly refuses a non-certified or estimated method in methods, not in fallback', () => {
     refuses((c) => shop(c).profiles.eu.methods.push('yoti:digital-id'));
     refuses((c) => shop(c).profiles.eu.methods.push('yoti:age-estimation'));

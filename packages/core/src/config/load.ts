@@ -11,6 +11,7 @@ import { parse as parseYaml } from 'yaml';
 import type { DriverRegistry, MethodDescriptor } from '../driver-api.js';
 import { ConfigError } from '../errors.js';
 import { loadSigningKeys } from '../keys.js';
+import { DEFAULT_RATE_LIMITS } from '../ratelimit.js';
 import schema from './schema.json' with { type: 'json' };
 import type { AppConfig, HerodesConfig, ProfileConfig, TenantConfig } from './types.js';
 
@@ -165,6 +166,7 @@ export function loadConfig(yamlText: string, env: Env, drivers: DriverRegistry):
   const file = doc as {
     publicUrl: string;
     timing?: Partial<HerodesConfig['timing']>;
+    rateLimits?: Partial<HerodesConfig['rateLimits']>;
     derivation?: Partial<HerodesConfig['derivation']>;
     tenants: Record<string, Partial<TenantConfig> & Record<string, unknown>>;
   };
@@ -189,9 +191,14 @@ export function loadConfig(yamlText: string, env: Env, drivers: DriverRegistry):
       drivers: t.drivers as TenantConfig['drivers'],
       apps,
     };
-    for (const driver of Object.keys(base.drivers)) {
+    for (const [driver, driverCfg] of Object.entries(base.drivers)) {
       if (!drivers.has(driver))
         throw new ConfigError('a tenant configures a driver that is not registered');
+      // Spec 5.4: a driver that can bill is not loaded without a cap, used in a profile or not.
+      const paid = [...methods].some(([id, m]) => m.paid && id.startsWith(`${driver}:`));
+      if (paid && !driverCfg.costCap) {
+        throw new ConfigError('a driver with paid methods is configured without a costCap');
+      }
     }
     for (const app of Object.values(apps)) checkApp(app, base, methods);
     const signingRaw = env[base.signingKeysEnv];
@@ -208,6 +215,7 @@ export function loadConfig(yamlText: string, env: Env, drivers: DriverRegistry):
   return {
     publicUrl: file.publicUrl,
     timing: { ...DEFAULT_TIMING, ...file.timing },
+    rateLimits: { ...DEFAULT_RATE_LIMITS, ...file.rateLimits },
     derivation: { ...DEFAULT_DERIVATION, ...file.derivation },
     tenants,
   };

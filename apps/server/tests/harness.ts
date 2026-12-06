@@ -61,6 +61,20 @@ export async function baseConfig(): Promise<Json> {
   const pub = app.jwks.keys[0];
   return {
     publicUrl: ORIGIN,
+    // The fake clock stands still, so every test of a file shares one window: limits are
+    // lifted here and set back to the spec's table where a test is about them.
+    rateLimits: Object.fromEntries(
+      [
+        'clientPerMinute',
+        'clientApiPerMinute',
+        'startPer10Minutes',
+        'parPerMinute',
+        'tokenPerMinute',
+        'lookupPerMinute',
+        'codesPerAddressPerHour',
+        'codesPerClientPerHour',
+      ].map((k) => [k, 1_000_000]),
+    ),
     tenants: {
       acme: {
         operator: 'Acme Ltd',
@@ -169,6 +183,9 @@ export interface Harness {
   issuer: string;
   /** Flushes this harness's Redis keys, as a Redis restart would. */
   flushRedis: () => Promise<void>;
+  /** The configuration file the core was loaded from, and its environment (for the CLI tests). */
+  configYaml: string;
+  env: Record<string, string>;
   stop: () => Promise<void>;
 }
 
@@ -209,7 +226,8 @@ export async function startHarness(opts: HarnessOptions = {}): Promise<Harness> 
   const capture = new Capture();
   capture.start();
   const drivers = driverRegistry({ HERODES_ENABLE_MOCK_DRIVER: 'true' });
-  const loaded = loadConfig(stringify(config), env, drivers);
+  const configYaml = stringify(config);
+  const loaded = loadConfig(configYaml, env, drivers);
   const mongo = new MongoClient(MONGO_BASE, { monitorCommands: false });
   await mongo.connect();
   const db = mongo.db(`herodes_test_${crypto.randomUUID().replace(/-/g, '')}`);
@@ -229,7 +247,7 @@ export async function startHarness(opts: HarnessOptions = {}): Promise<Harness> 
     clock,
     hooks: { onDerive: () => derivations++ },
   });
-  const app = createApp({ version: 'test', core });
+  const app = createApp({ version: 'test', core, trustProxy: true });
   handler = (req) => app.fetch(req);
   const issuer = `${origin}/t/acme`;
   const answers: string[] = [];
@@ -282,6 +300,8 @@ export async function startHarness(opts: HarnessOptions = {}): Promise<Harness> 
     origin,
     issuer,
     flushRedis,
+    configYaml,
+    env,
     stop: async () => {
       server?.stop(true);
       capture.stop();
@@ -294,9 +314,13 @@ export async function startHarness(opts: HarnessOptions = {}): Promise<Harness> 
   };
 }
 
-/** One browser: keeps the flow cookie, never follows redirects. */
-export function browser(h: Harness) {
+/**
+ * One browser: keeps its cookie, never follows redirects. `client` sets the
+ * address it comes from (the harness trusts X-Forwarded-For).
+ */
+export function browser(h: Harness, client?: string) {
   let cookie = '';
+  const extra: Record<string, string> = client ? { 'x-forwarded-for': client } : {};
   const keep = (res: Response) => {
     const set = res.headers.get('set-cookie');
     if (set) {
@@ -312,13 +336,16 @@ export function browser(h: Harness) {
       cookie = c;
     },
     async get(path: string): Promise<Response> {
-      return keep(await h.fetch(url(path), { headers: cookie ? { cookie } : {} }));
+      return keep(
+        await h.fetch(url(path), { headers: { ...extra, ...(cookie ? { cookie } : {}) } }),
+      );
     },
     async post(path: string, fields: Record<string, string> = {}): Promise<Response> {
       return keep(
         await h.fetch(url(path), {
           method: 'POST',
           headers: {
+            ...extra,
             'content-type': 'application/x-www-form-urlencoded',
             ...(cookie ? { cookie } : {}),
           },
@@ -356,10 +383,11 @@ export async function startFlow(
   params: { subject?: string; profile?: string; state?: string; confirmEmail?: string } = {},
   client: DacClient = h.client,
   returnUri = RETURN_URI,
+  from?: string,
 ): Promise<FlowRun & { start: Response; redirectUrl: string }> {
   const state = params.state ?? `state-${crypto.randomUUID()}`;
   const { redirectUrl, requestJti } = await client.startFlow({ returnUri, state, ...params });
-  const b = browser(h);
+  const b = browser(h, from);
   const start = await b.get(redirectUrl);
   return { b, requestJti, state, start, redirectUrl };
 }

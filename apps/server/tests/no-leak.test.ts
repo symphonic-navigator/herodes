@@ -7,12 +7,14 @@
 
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import {
+  browser,
   codeFrom,
   type Harness,
   ISSUER,
   lastMailedCode,
   startFlow,
   startHarness,
+  vouchedFlow,
 } from './harness.js';
 
 let h: Harness;
@@ -139,6 +141,26 @@ describe('no leak (S7)', () => {
     markers.add(code);
     expect(await h.client.redeem(code, run)).toBe('not_confirmed');
     await assertClean('at the end of the mail flow');
+  });
+
+  test('deletion page and rate limits: no address, client address or code anywhere', async () => {
+    const address = 'delete-marker-7c31e2@example.org';
+    const client = '203.0.113.177';
+    for (const m of [address, 'delete-marker-7c31e2', client]) markers.add(m);
+    expect((await vouchedFlow(h, `email:${address}`, 'mock:pass')).result).toBe('confirmed');
+    const b = browser(h, client);
+    await b.get('/t/acme/delete');
+    await b.post('/t/acme/delete/email', { email: address });
+    const secret = b.cookie().split('=')[1] ?? '';
+    expect(secret).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    markers.add(secret);
+    const mailed = lastMailedCode(h, address) as string;
+    markers.add(mailed);
+    await assertClean('with a deletion code sent');
+    await b.post('/t/acme/delete/code', { code: mailed === '000000' ? '000001' : '000000' });
+    await b.post('/t/acme/delete/code', { code: mailed });
+    await assertClean('after the deletion');
+    expect(await h.client.lookup(`email:${address}`)).toBe('not_confirmed');
   });
 
   test('refused messages and errors print nothing of the request', async () => {

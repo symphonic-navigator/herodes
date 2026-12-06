@@ -4,7 +4,7 @@ Herod ordered the children killed; this service only turns them away. The name i
 
 Herodes is a small self-hosted service that answers one question for any number of apps: **is the person behind this identifier a verified adult?** Apps hand the person to Herodes, Herodes lets them prove their age through a pluggable proof source (EU age verification app, EUDI wallets, Yoti, Didit), keeps only the result, and gives the app a signed `confirmed` or `not_confirmed`. Nothing more.
 
-Status: milestones 0 to 6 of the [plan](docs/plan.md): repository, CI and image; the DAC v1 JSON Schemas and test vectors; the reference client `@herodes/dac-client`; the storage formats v1 (`@herodes/formats`); the core with the whole DAC API (`@herodes/core`): configuration, pushed requests, flows, records, codes, signed answers, lookup and deletion; and the **hosted pages** (React rendered on the server, Tailwind) with email confirmation by code, the blocking page in both variants, method choice, waiting and every exit, tested end to end in Chromium. All of it runs with the **mock driver** only (`@herodes/driver-mock`): no real proof source yet. Rate limits, cost cap, hosted deletion and the CLI follow in milestone 7, the real drivers in 9 and 10.
+Status: milestones 0 to 7 of the [plan](docs/plan.md): repository, CI and image; the DAC v1 JSON Schemas and test vectors; the reference client `@herodes/dac-client`; the storage formats v1 (`@herodes/formats`); the core with the whole DAC API (`@herodes/core`): configuration, pushed requests, flows, records, codes, signed answers, lookup and deletion; and the **hosted pages** (React rendered on the server, Tailwind) with email confirmation by code, the blocking page in both variants, method choice, waiting and every exit, tested end to end in Chromium; and **abuse and cost protection**: rate limits (spec 5.1, with the code limit per address across every flow and the deletion page), the mandatory cost cap for paid drivers, paid blocks, daily statistics, the hosted deletion page and the operator CLI. All of it runs with the **mock driver** only (`@herodes/driver-mock`): no real proof source yet. The conformance suite and example app follow in milestone 8, the real drivers in 9 and 10.
 
 | Document | What it is |
 |---|---|
@@ -28,7 +28,7 @@ pnpm install --frozen-lockfile
 pnpm lint && pnpm typecheck && pnpm build && pnpm test
 pnpm --filter @herodes/server test     # the DAC API and the hosted pages (needs MongoDB and Redis, see CLAUDE.md)
 pnpm e2e                               # the browser flow in Chromium (once: pnpm --filter @herodes/e2e exec playwright install chromium)
-pnpm --filter @herodes/core test       # configuration, keys, answers, semaphore
+pnpm --filter @herodes/core test       # configuration, keys, answers, semaphore, statistics (needs MongoDB)
 pnpm --filter @herodes/spec test       # DAC schemas against their vectors
 pnpm --filter @herodes/dac-client test # reference client against the vectors and a fake service
 bun run scripts/generate-dac-vectors.ts   # regenerate spec/v1/vectors (format changes only, with a new version)
@@ -52,7 +52,23 @@ curl http://127.0.0.1:8080/.well-known/dac/t/demo      # tenant metadata (DAC 4.
 COMPOSE_FILE=compose.yaml:compose.build.yaml docker compose up --build   # build from this checkout
 ```
 
-Commands of the binary so far: `serve` (default), `check-config`, `generate-secret`, `generate-signing-key [--kid k]`, `healthcheck`. The configuration file is `HERODES_CONFIG` (default `/config/herodes.yaml`, format in [docs/spec.md](docs/spec.md) 8.1); MongoDB and Redis come from `HERODES_MONGO_URL` and `HERODES_REDIS_URL`; every secret comes from the environment variables the file names, including each tenant's SMTP URL for the code mails (`smtp.urlEnv`, `smtp://` or `smtps://` with credentials). The mock driver confirms anyone, so it exists only with `HERODES_ENABLE_MOCK_DRIVER=true`.
+### Commands (spec 8.2)
+
+| Command | What it does |
+|---|---|
+| `serve` | Runs the service (default). |
+| `check-config` | Validates the configuration file and its environment, prints `configuration ok` or the rule that failed (never a value). |
+| `generate-secret` | Prints a new tenant secret (32 bytes, base64url). |
+| `generate-signing-key [--tenant t] [--kid k]` | Prints a signing key set with one active key; the kid defaults to `<tenant>-<date>`. |
+| `rotate-secret --tenant t` | Prints a new secret, and warns: every record of the tenant becomes unfindable, everyone verifies again. |
+| `stats [--tenant t] [--days n]` | Prints the daily counts per tenant and app (flows started, confirmed, not confirmed, lookups, `no_method`, cap reached); needs only `HERODES_MONGO_URL`. |
+| `delete --tenant t --subject s [--app a]` | Deletes what is stored under a subject (`--app` for `account:` subjects); prints the same line whether or not anything existed. |
+| `bench-kdf [--runs n]` | Times Argon2id with the format v1 parameters on this host (min, median, p95). |
+| `healthcheck` | Exits 0 when the local server answers `/healthz`. |
+
+The configuration file is `HERODES_CONFIG` (default `/config/herodes.yaml`, format in [docs/spec.md](docs/spec.md) 8.1); MongoDB and Redis come from `HERODES_MONGO_URL` and `HERODES_REDIS_URL`; every secret comes from the environment variables the file names, including each tenant's SMTP URL for the code mails (`smtp.urlEnv`, `smtp://` or `smtps://` with credentials). The mock driver confirms anyone, so it exists only with `HERODES_ENABLE_MOCK_DRIVER=true`.
+
+**Behind a reverse proxy, set `HERODES_TRUST_PROXY=true`**, so rate limits count the client address from `X-Forwarded-For` (its right-most entry, the one the proxy adds); without it every request counts as the proxy's address. Never set it when the server is reachable without the proxy. Rate limits default to the table in spec 5.1 and can be changed under `rateLimits` in the configuration. Every driver with paid methods needs a `costCap` (`perDay`, `perMonth`), or the server refuses to start; at the cap, paid methods disappear for everyone until the UTC day or month ends. People delete their own record at `/t/<tenant>/delete`.
 
 Verify an image signature:
 

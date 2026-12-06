@@ -62,6 +62,7 @@ export const COPY = {
     expired_code: 'This code has expired. Send a new one.',
     exhausted: 'Too many wrong tries. Send a new code.',
     codes_used_up: 'We have sent you enough codes for this check. Go back and try again later.',
+    rate_limited: "We can't send more codes right now. Please try again in an hour.",
   } satisfies Record<EmailNotice, string>,
   methods: {
     title: 'Confirm your age',
@@ -92,6 +93,21 @@ export const COPY = {
     heading: "We can't check your age right now.",
     body: (operator: string) =>
       `Please try again tomorrow. If this keeps happening, contact ${operator}: `,
+  },
+  slowDown: {
+    title: 'Too many requests',
+    heading: 'Too many requests.',
+    body: 'Please wait a few minutes and try again.',
+  },
+  delete: {
+    title: 'Delete your age confirmation',
+    heading: 'Delete your age confirmation',
+    intro:
+      "Enter your email address and confirm with a code. We'll delete what we stored about it. If you come back, you'll need to confirm your age again.",
+    send: 'Send code',
+    confirm: 'Delete',
+    doneTitle: 'Deleted',
+    done: 'Deleted.',
   },
   busy: {
     title: 'Too many people at once',

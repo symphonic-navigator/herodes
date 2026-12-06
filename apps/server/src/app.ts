@@ -10,6 +10,7 @@ import { notFound } from './http.js';
 import { logError } from './log.js';
 import { registerAssetRoutes } from './routes/assets.js';
 import { registerDacRoutes } from './routes/dac.js';
+import { registerDeleteRoutes } from './routes/delete.js';
 import { registerDriverRoutes } from './routes/drivers.js';
 import { registerFlowRoutes } from './routes/flow.js';
 import { registerProbeRoutes } from './routes/probes.js';
@@ -18,17 +19,21 @@ import { registerWellKnownRoutes } from './routes/wellknown.js';
 export interface AppDeps {
   version: string;
   core?: Core;
+  /** Take the client address from `X-Forwarded-For` (behind a reverse proxy only). */
+  trustProxy?: boolean;
 }
 
 export function createApp(deps: AppDeps): Hono {
   const app = new Hono();
   registerProbeRoutes(app, deps.version);
   if (deps.core) {
-    registerWellKnownRoutes(app, deps.core);
-    registerDacRoutes(app, deps.core);
+    const trustProxy = deps.trustProxy === true;
+    registerWellKnownRoutes(app, deps.core, trustProxy);
+    registerDacRoutes(app, deps.core, trustProxy);
     registerAssetRoutes(app);
-    registerFlowRoutes(app, deps.core);
-    registerDriverRoutes(app, deps.core);
+    registerFlowRoutes(app, deps.core, trustProxy);
+    registerDeleteRoutes(app, deps.core, trustProxy);
+    registerDriverRoutes(app, deps.core, trustProxy);
   }
   app.notFound(() => notFound());
   app.onError((err) => {

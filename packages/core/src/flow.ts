@@ -24,6 +24,7 @@ import type { Redis } from 'ioredis';
 import { type DacResult, signAnswer } from './answers.js';
 import { type Clock, seconds } from './clock.js';
 import { issueCode } from './codes.js';
+import type { CostCap } from './costcap.js';
 import type { FlowHandle, MethodDescriptor } from './driver-api.js';
 import {
   addressOf,
@@ -39,7 +40,9 @@ import {
 } from './email.js';
 import { Busy } from './errors.js';
 import { type BlockingVariant, consumeRequest } from './par.js';
+import { codeAllowed, type RateLimiter } from './ratelimit.js';
 import { getSealed, newSecret, putSealed, sealedKey, secretFrom } from './sealed.js';
+import type { StatEvent, Stats } from './stats.js';
 import { readRecord, type SubjectKeys } from './subject.js';
 import type { AppRuntime, Tenant } from './tenant.js';
 
@@ -104,7 +107,11 @@ export type PageName =
   | 'waiting'
   | 'failed'
   | 'timeout'
-  | 'invalid_link';
+  | 'invalid_link'
+  | 'slow_down'
+  | 'delete_email'
+  | 'delete_code'
+  | 'deleted';
 
 /** Why the email or code page is shown again. */
 export type EmailNotice =
@@ -114,7 +121,8 @@ export type EmailNotice =
   | 'wrong_code'
   | 'expired_code'
   | 'exhausted'
-  | 'codes_used_up';
+  | 'codes_used_up'
+  | 'rate_limited';
 
 export interface MethodChoice {
   id: string;
@@ -166,6 +174,9 @@ export interface FlowDeps {
   derive(tenant: Tenant, app: string, subject: string): Promise<SubjectKeys>;
   /** The tenant's mailer (spec 5.2). */
   mailer(tenant: Tenant): Mailer;
+  limiter: RateLimiter;
+  costs: CostCap;
+  stats: Stats;
 }
 
 /** The flow ended (or vanished) while this request was working on it. */
@@ -197,7 +208,8 @@ function originOf(uri: string | undefined): string | null {
   }
 }
 
-function context(
+/** What a page may show about its tenant and, in a flow, its app. */
+export function pageContext(
   tenant: Tenant,
   app: AppRuntime | null,
   variant: BlockingVariant,
@@ -232,6 +244,10 @@ export class FlowEngine {
     return seconds(this.deps.clock);
   }
 
+  private count(tenant: Tenant, app: string, event: StatEvent): Promise<void> {
+    return this.deps.stats.count(tenant.id, app, event, this.now());
+  }
+
   /**
    * The expired-link page. It clears the flow cookie, except for a stale
    * `start` link: that one must not end a flow running in another tab.
@@ -240,7 +256,7 @@ export class FlowEngine {
     return {
       kind: 'page',
       page: 'invalid_link',
-      ctx: context(tenant, null, 'restricted'),
+      ctx: pageContext(tenant, null, 'restricted'),
       ...(clearCookie ? { clearCookie: true } : {}),
     };
   }
@@ -249,7 +265,7 @@ export class FlowEngine {
     return {
       kind: 'page',
       page,
-      ctx: context(tenant, l.app, l.flow.variant, l.flow.returnUri),
+      ctx: pageContext(tenant, l.app, l.flow.variant, l.flow.returnUri),
       ...extra,
     } as FlowView;
   }
@@ -331,6 +347,7 @@ export class FlowEngine {
     };
     const l = { secret, flow, app };
     await this.save(tenant, l, true);
+    await this.count(tenant, app.id, 'flow_started');
     return this.page(tenant, l, 'blocking', { setCookie: text });
   }
 
@@ -368,24 +385,52 @@ export class FlowEngine {
     }
   }
 
-  private offered(tenant: Tenant, l: Loaded): { main: string[]; fallback: string[] } {
+  /**
+   * The methods the person may pick now (spec 3.1 step 6): the profile's,
+   * minus paid methods while their driver's cost cap is reached (5.4) or the
+   * person's paid block runs (5.3). `capped` says the cap took any away.
+   */
+  private async offered(
+    tenant: Tenant,
+    l: Loaded,
+  ): Promise<{ main: string[]; fallback: string[]; capped: boolean }> {
     const profile = l.app.config.profiles[l.flow.profile];
-    if (!profile) return { main: [], fallback: [] };
-    const paidBlocked = l.flow.pu !== undefined && l.flow.pu > this.now();
-    const usable = (id: string) => !(paidBlocked && tenant.methods.get(id)?.paid);
-    return {
-      main: profile.methods.filter(usable),
-      fallback: (profile.fallback ?? []).filter(usable),
+    if (!profile) return { main: [], fallback: [], capped: false };
+    const now = this.now();
+    const paidBlocked = l.flow.pu !== undefined && l.flow.pu > now;
+    const all = [...profile.methods, ...(profile.fallback ?? [])];
+    const paidDrivers = new Set(
+      all.filter((id) => tenant.methods.get(id)?.paid).map((id) => id.slice(0, id.indexOf(':'))),
+    );
+    const reached = new Set<string>();
+    for (const d of paidDrivers) {
+      if (await this.deps.costs.reached(tenant, d, now)) reached.add(d);
+    }
+    let capped = false;
+    const usable = (id: string) => {
+      if (!tenant.methods.get(id)?.paid) return true;
+      if (paidBlocked) return false;
+      if (reached.has(id.slice(0, id.indexOf(':')))) {
+        capped = true;
+        return false;
+      }
+      return true;
     };
+    const main = profile.methods.filter(usable);
+    const fallback = (profile.fallback ?? []).filter(usable);
+    return { main, fallback, capped };
   }
 
-  private async methodsPage(tenant: Tenant, l: Loaded): Promise<FlowView> {
-    const { main, fallback } = this.offered(tenant, l);
+  /** `entering`: the flow just reached the method choice, so a reached cap is counted once (5.6). */
+  private async methodsPage(tenant: Tenant, l: Loaded, entering = false): Promise<FlowView> {
+    const { main, fallback, capped } = await this.offered(tenant, l);
+    if (entering && capped) await this.count(tenant, l.app.id, 'cap_reached');
     if (main.length + fallback.length === 0) {
       // S8: nobody is locked out silently.
       if (l.flow.step !== 'no_method') {
         l.flow.step = 'no_method';
         await this.save(tenant, l);
+        await this.count(tenant, l.app.id, 'no_method');
       }
       return this.page(tenant, l, 'no_method');
     }
@@ -446,7 +491,12 @@ export class FlowEngine {
    * address is used and anything typed is ignored; "Send again" reuses the
    * address the last code went to.
    */
-  sendCode(tenant: Tenant, cookie: string | null, typed: string | null): Promise<FlowView> {
+  sendCode(
+    tenant: Tenant,
+    cookie: string | null,
+    typed: string | null,
+    client: string,
+  ): Promise<FlowView> {
     return this.guard(tenant, async () => {
       const l = await this.load(tenant, cookie);
       if (!l) return this.invalid(tenant);
@@ -478,6 +528,12 @@ export class FlowEngine {
         return flow.step === 'code'
           ? this.codePage(tenant, l, notice)
           : this.emailPage(tenant, l, notice);
+      }
+      // Spec 5.1: per client address and per address, across every flow and the deletion page.
+      if (!(await codeAllowed(this.deps.limiter, tenant, subject, client, this.now()))) {
+        return flow.step === 'code'
+          ? this.codePage(tenant, l, 'rate_limited')
+          : this.emailPage(tenant, l, 'rate_limited');
       }
       const code = newEmailCode();
       const mail = codeMail(l.app.config.product, tenant.config.operator, code);
@@ -603,7 +659,7 @@ export class FlowEngine {
     }
     l.flow.step = 'methods';
     await this.save(tenant, l);
-    return this.methodsPage(tenant, l);
+    return this.methodsPage(tenant, l, true);
   }
 
   /** The inactivity refresh of spec 4.3: move `x` when it is more than 30 days behind. */
@@ -632,12 +688,22 @@ export class FlowEngine {
     if (!l) return this.invalid(tenant);
     if (this.timedOut(l.flow)) return this.page(tenant, l, 'timeout');
     if (l.flow.step !== 'methods' && l.flow.step !== 'failed') return this.render(tenant, l);
-    const { main, fallback } = this.offered(tenant, l);
+    const { main, fallback } = await this.offered(tenant, l);
     if (!main.includes(method) && !fallback.includes(method)) return this.render(tenant, l);
     const driverId = method.slice(0, method.indexOf(':'));
     const driver = tenant.drivers.get(driverId);
     const profile = l.app.config.profiles[l.flow.profile];
     if (!driver || !profile) return this.render(tenant, l);
+    // Spec 5.4: a paid session is counted when it is created, and only while the cap has room.
+    if (
+      tenant.methods.get(method)?.paid &&
+      !(await this.deps.costs.tryReserve(tenant, driverId, this.now()))
+    ) {
+      await this.count(tenant, l.app.id, 'cap_reached');
+      l.flow.step = 'methods';
+      await this.save(tenant, l);
+      return this.methodsPage(tenant, l);
+    }
     const handle: FlowHandle = {
       tenant: tenant.id,
       returnUrl: `${tenant.issuer}/f/return`,
@@ -811,6 +877,7 @@ export class FlowEngine {
     await redis.del(this.outcomeKey(tenant, l.secret));
     if (deleted !== 1) return this.invalid(tenant);
     await onClaimed?.();
+    await this.count(tenant, l.app.id, result);
     const answer = await signAnswer(tenant.signer, {
       iss: tenant.issuer,
       aud: l.app.id,

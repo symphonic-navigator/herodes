@@ -5,6 +5,7 @@
 import type { Core } from '@herodes/core';
 import type { Hono } from 'hono';
 import { notFound } from '../http.js';
+import { clientAddress, limitApi } from '../limits.js';
 
 function publicJson(body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -17,13 +18,20 @@ function publicJson(body: unknown): Response {
   });
 }
 
-export function registerWellKnownRoutes(app: Hono, core: Core): void {
-  app.get('/.well-known/dac/t/:tenant', (c) => {
+export function registerWellKnownRoutes(app: Hono, core: Core, trustProxy: boolean): void {
+  app.get('/.well-known/dac/t/:tenant', async (c) => {
     const tenant = core.tenant(c.req.param('tenant'));
-    return tenant ? publicJson(core.metadata(tenant)) : notFound();
+    if (!tenant) return notFound();
+    return (
+      (await limitApi(core, tenant, clientAddress(c, trustProxy))) ??
+      publicJson(core.metadata(tenant))
+    );
   });
-  app.get('/.well-known/dac/t/:tenant/jwks.json', (c) => {
+  app.get('/.well-known/dac/t/:tenant/jwks.json', async (c) => {
     const tenant = core.tenant(c.req.param('tenant'));
-    return tenant ? publicJson(core.jwks(tenant)) : notFound();
+    if (!tenant) return notFound();
+    return (
+      (await limitApi(core, tenant, clientAddress(c, trustProxy))) ?? publicJson(core.jwks(tenant))
+    );
   });
 }
