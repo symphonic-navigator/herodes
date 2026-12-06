@@ -168,6 +168,13 @@ describe('loadConfig', () => {
     });
   }
 
+  test('two tenants may not name the same secret or signing keys variable (spec 2.3)', () => {
+    const e = refuses((c) => {
+      c.tenants.other = structuredClone(c.tenants.acme);
+    });
+    expect(e.message).toContain('same secret or signing keys variable');
+  });
+
   test('privacyUrl and imprintUrl must be https; imprintUrl defaults to null', () => {
     refuses((c) => {
       c.tenants.acme.privacyUrl = 'http://acme.example/privacy';

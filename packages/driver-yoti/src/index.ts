@@ -378,12 +378,7 @@ export class YotiDriver implements Driver {
     });
     if (res.status === 404) return 'failed';
     if (!res.ok) throw new TypeError('yoti unavailable');
-    return verdictOf(
-      await res.json(),
-      reference,
-      a.method as YotiMethod,
-      c.estimationThreshold,
-    );
+    return verdictOf(await res.json(), reference, a.method as YotiMethod, c.estimationThreshold);
   }
 
   /**

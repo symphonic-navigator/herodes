@@ -253,7 +253,12 @@ describe('yoti driver: results', () => {
     expect(verdictOf('COMPLETE', 'r', 'digital-id')).toBe('failed');
     // Age estimation passes only at its own threshold (a buffer above 18).
     const est = (age: number, threshold?: number) =>
-      verdictOf({ type: 'OVER', age, reference_id: 'r', status: 'COMPLETE' }, 'r', 'age-estimation', threshold);
+      verdictOf(
+        { type: 'OVER', age, reference_id: 'r', status: 'COMPLETE' },
+        'r',
+        'age-estimation',
+        threshold,
+      );
     expect(est(25)).toBe('adult');
     expect(est(18)).toBe('failed');
     expect(est(21, 21)).toBe('adult');

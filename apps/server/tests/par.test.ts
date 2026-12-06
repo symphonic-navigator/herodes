@@ -111,6 +111,15 @@ describe('pushed request', () => {
     expect(body.request_uri).toMatch(/^urn:dac:request:[A-Za-z0-9_-]{43}$/);
   });
 
+  test('a subject with control characters is refused at par (it could never be derived)', async () => {
+    for (const subject of ['account:a\u0000b', 'account:a\u001fb', 'email:a\u007f@example.org']) {
+      const res = await post('request', await signRequest({ subject }));
+      expect(res.status).toBe(400);
+      expect(await res.text()).toBe(INVALID);
+    }
+    expect((await post('request', await signRequest({ subject: 'account:a b' }))).status).toBe(201);
+  });
+
   test('an unregistered return_uri is refused, also with a trailing slash or other case (M4)', async () => {
     for (const ru of [
       `${RETURN_URI}/`,

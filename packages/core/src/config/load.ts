@@ -221,6 +221,12 @@ export function loadConfig(yamlText: string, env: Env, drivers: DriverRegistry):
       smtpUrl: smtpUrl(env[base.smtp.urlEnv]),
     };
   }
+  // Tenant separation (spec 2.3): no two tenants share a secret or signing keys,
+  // not even by naming the same environment variable.
+  const named = Object.values(tenants).flatMap((t) => [t.secretEnv, t.signingKeysEnv]);
+  if (new Set(named).size !== named.length) {
+    throw new ConfigError('two tenants name the same secret or signing keys variable');
+  }
   return {
     publicUrl: file.publicUrl,
     timing: { ...DEFAULT_TIMING, ...file.timing },

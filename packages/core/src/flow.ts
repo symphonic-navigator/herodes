@@ -218,7 +218,8 @@ interface Loaded {
 
 /** A wallet link for the QR code: `<scheme>://…`, printable ASCII, never a script or data scheme. */
 function isWalletLink(link: unknown): link is string {
-  if (typeof link !== 'string' || link.length > 2048) return false;
+  // 1024 each: both links live in the flow state, which has a fixed size (spec 3.3).
+  if (typeof link !== 'string' || link.length > 1024) return false;
   const m = /^([a-z][a-z0-9+.-]{0,31}):\/\/[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]+$/.exec(link);
   if (!m) return false;
   return !['javascript', 'data', 'vbscript', 'file', 'blob', 'http', 'https'].includes(
