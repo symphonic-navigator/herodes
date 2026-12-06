@@ -5,9 +5,9 @@
   "type": "object",
   "properties": {
     "request_uri": {
-      "description": "Single use, opaque.",
+      "description": "Single use, opaque; only the prefix is fixed (DAC 5.1).",
       "type": "string",
-      "pattern": "^urn:dac:request:[A-Za-z0-9_-]+$"
+      "pattern": "^urn:dac:request:."
     },
     "expires_in": {
       "description": "Seconds; the request_uri lives at most 60 seconds.",

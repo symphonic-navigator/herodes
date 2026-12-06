@@ -288,11 +288,11 @@ const MESSAGE_CASES: MessageCase[] = [
     payload: { state: ' !"#$%&\'()*+,-./0123456789:;<=>?@AZ[\\]^_`az{|}~'.padEnd(256, 'x') },
   },
   {
-    name: 'request expired 30 s ago, inside the skew',
+    name: 'request expired 29 s ago, inside the skew',
     kind: 'request',
     verdict: 'valid',
     reason: 'ok',
-    payload: { iat: NOW - 150, exp: NOW - 30 },
+    payload: { iat: NOW - 149, exp: NOW - 29 },
   },
   { name: 'redeem', kind: 'redeem', verdict: 'valid', reason: 'ok' },
   { name: 'lookup', kind: 'lookup', verdict: 'valid', reason: 'ok' },
@@ -425,11 +425,11 @@ const MESSAGE_CASES: MessageCase[] = [
     payload: { iat: NOW + 31, exp: NOW + 31 + 120 },
   },
   {
-    name: 'expired 31 s ago',
+    name: 'expired 30 s ago (RFC 7519: not on or after exp)',
     kind: 'request',
     verdict: 'invalid',
     reason: 'expired',
-    payload: { iat: NOW - 151, exp: NOW - 31 },
+    payload: { iat: NOW - 150, exp: NOW - 30 },
   },
   {
     name: 'aud of another tenant',
@@ -694,18 +694,18 @@ const ANSWER_CASES: AnswerCase[] = [
     payload: { exp: NOW + 600 },
   },
   {
-    name: 'expired 31 s ago',
+    name: 'expired 29 s ago, inside the skew',
+    verdict: 'valid',
+    reason: 'ok',
+    flow: true,
+    payload: { iat: NOW - 329, exp: NOW - 29 },
+  },
+  {
+    name: 'expired 30 s ago (RFC 7519: not on or after exp)',
     verdict: 'invalid',
     reason: 'expired',
     flow: true,
-    payload: { iat: NOW - 331, exp: NOW - 31 },
-  },
-  {
-    name: 'issued 31 s in the future',
-    verdict: 'invalid',
-    reason: 'iat_future',
-    flow: true,
-    payload: { iat: NOW + 31, exp: NOW + 331 },
+    payload: { iat: NOW - 330, exp: NOW - 30 },
   },
   {
     name: 'result unknown',
@@ -714,13 +714,15 @@ const ANSWER_CASES: AnswerCase[] = [
     flow: true,
     payload: { result: 'maybe' },
   },
-  {
-    name: 'result missing',
-    verdict: 'invalid',
-    reason: 'missing_claim',
-    flow: true,
-    payload: { result: undefined },
-  },
+  ...(['iss', 'aud', 'iat', 'exp', 'jti', 'req', 'result'] as const).map(
+    (c): AnswerCase => ({
+      name: `${c} missing`,
+      verdict: 'invalid',
+      reason: 'missing_claim',
+      flow: true,
+      payload: { [c]: undefined },
+    }),
+  ),
   {
     name: 'typ of a request',
     verdict: 'invalid',

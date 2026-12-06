@@ -80,35 +80,19 @@ const TYP = {
   answer: 'dac-answer+jwt',
 } as const;
 
-// Reasons a schema catches on its own. Every other reason names a rule that
-// `judgeMessage` / `judgeAnswer` below check; some of those (subject, typ,
-// iss, ...) the schemas catch in part, the PURE_RULES not at all.
-const SCHEMA_REASONS = new Set([
-  'missing_claim',
-  'alg',
-  'header_key',
-  'crit',
-  'iat',
-  'jti',
-  'subject_and_confirm_email',
-  'blocking_variant',
-  'code',
-  'extra_claim',
-  'result',
-]);
-
-const PURE_RULES = new Set([
-  'kid',
-  'signature',
-  'lifetime',
-  'iat_future',
-  'expired',
-  'return_uri',
-  'answer_lifetime',
-  'req',
-]);
-
 const utf8Bytes = (s: string) => new TextEncoder().encode(s).length;
+
+// DAC 3 normalisation, written apart from the generator's on purpose.
+function normaliseIndependently(raw: string): string | null {
+  const m = /^([^:]*):([\s\S]*)$/u.exec(raw.trim());
+  if (!m) return null;
+  const type = (m[1] ?? '').toLowerCase();
+  const rest = m[2] ?? '';
+  if (rest === '') return null;
+  if (type !== 'email' && type !== 'account' && !/^[a-z0-9-]{1,32}$/.test(type)) return null;
+  const out = `${type}:${type === 'email' ? rest.toLowerCase() : rest}`;
+  return Buffer.byteLength(out, 'utf8') <= 320 ? out : null;
+}
 
 // A subject inside a signed message must already be normalised (DAC 3).
 function subjectIsNormalised(s: string): boolean {
@@ -136,74 +120,88 @@ function decode(jws: string): { header: Json; payload: Json } {
   return { header: dec(h), payload: dec(p) };
 }
 
-// Every rule a receiver applies, as a list of the ones that fail.
-function timeRules(p: Json, now: number, skew: number): string[] {
-  const out: string[] = [];
-  if (typeof p.iat === 'number' && p.iat > now + skew) out.push('iat_future');
-  if (typeof p.exp === 'number' && p.exp < now - skew) out.push('expired');
-  return out;
+const HEADER_FIELDS = new Set(['alg', 'typ', 'kid']);
+
+// Names the reason behind each schema error, so a vector cannot pass by
+// failing for something other than what it claims.
+function schemaReasons(errors: ValidateFunction['errors']): string[] {
+  return (errors ?? []).map((e) => {
+    if (e.keyword === 'required') {
+      const missing = String(e.params.missingProperty);
+      return HEADER_FIELDS.has(missing) ? missing : 'missing_claim';
+    }
+    if (e.keyword === 'not') return 'subject_and_confirm_email';
+    if (e.keyword === 'additionalProperties') return 'extra_claim';
+    const field = e.instancePath.split('/')[1] ?? '';
+    if (['jwk', 'jku', 'x5u', 'x5c'].includes(field)) return 'header_key';
+    return field;
+  });
 }
 
-async function judgeMessage(v: MessageVector): Promise<string[]> {
+function validate(name: SchemaName, value: Json): string[] {
+  const v = validators[name];
+  return v(value) ? [] : schemaReasons(v.errors);
+}
+
+async function judgeMessage(v: MessageVector): Promise<Set<string>> {
   const { header, payload: p } = decode(v.jws);
-  const failed: string[] = [];
-  if (!validators.header(header)) failed.push('header');
-  if (!validators[v.kind](p)) failed.push('schema');
+  const failed = [...validate('header', header), ...validate(v.kind, p)];
   if (header.typ !== TYP[v.kind]) failed.push('typ');
   if (!keys.app.jwks.keys.some((k) => k.kid === header.kid)) failed.push('kid');
   else if (!(await signatureOk(v.jws, keys.app.jwks.keys))) failed.push('signature');
-  if (p.iss !== keys.app.app_id) failed.push('iss');
-  if (p.aud !== keys.issuer) failed.push('aud');
+  // Equality rules apply to claims that are present; absence is the schema's.
+  if ('iss' in p && p.iss !== keys.app.app_id) failed.push('iss');
+  if ('aud' in p && p.aud !== keys.issuer) failed.push('aud');
   if (typeof p.iat === 'number' && typeof p.exp === 'number' && p.exp - p.iat > 120) {
     failed.push('lifetime');
   }
-  failed.push(...timeRules(p, v.now, keys.skew));
-  if (v.kind === 'request' && !keys.app.return_uris.includes(p.return_uri as string)) {
+  if (typeof p.iat === 'number' && p.iat > v.now + keys.skew) failed.push('iat_future');
+  if (typeof p.exp === 'number' && p.exp <= v.now - keys.skew) failed.push('expired');
+  if (
+    v.kind === 'request' &&
+    'return_uri' in p &&
+    !keys.app.return_uris.includes(p.return_uri as string)
+  ) {
     failed.push('return_uri');
   }
   if (typeof p.subject === 'string' && !subjectIsNormalised(p.subject)) failed.push('subject');
-  return failed;
+  return new Set(failed);
 }
 
-async function judgeAnswer(v: AnswerVector): Promise<string[]> {
+async function judgeAnswer(v: AnswerVector): Promise<Set<string>> {
   const { header, payload: p } = decode(v.jws);
-  const failed: string[] = [];
-  if (!validators.header(header)) failed.push('header');
-  if (!validators.answer(p)) failed.push('schema');
+  const failed = [...validate('header', header), ...validate('answer', p)];
   if (header.typ !== TYP.answer) failed.push('typ');
   if (!keys.service.jwks.keys.some((k) => k.kid === header.kid)) failed.push('kid');
   else if (!(await signatureOk(v.jws, keys.service.jwks.keys))) failed.push('signature');
-  if (p.iss !== v.expect.issuer) failed.push('iss');
-  if (p.aud !== v.expect.app_id) failed.push('aud');
-  if (p.req !== v.expect.req) failed.push('req');
+  if ('iss' in p && p.iss !== v.expect.issuer) failed.push('iss');
+  if ('aud' in p && p.aud !== v.expect.app_id) failed.push('aud');
+  if ('req' in p && p.req !== v.expect.req) failed.push('req');
+  // state: present and equal in flow answers, absent in lookup answers.
   if (p.state !== v.expect.state) failed.push('state');
   if (typeof p.iat === 'number' && typeof p.exp === 'number' && p.exp - p.iat !== 300) {
     failed.push('answer_lifetime');
   }
-  failed.push(...timeRules(p, v.now, keys.skew));
-  return failed;
+  if (typeof p.exp === 'number' && p.exp <= v.now - keys.skew) failed.push('expired');
+  return new Set(failed);
 }
 
-function expectVerdict(v: { verdict: Verdict; reason: string }, failed: string[]) {
+// A forged alg, an embedded key or an unknown crit also makes JWS verification fail.
+const COMPANIONS: Record<string, string[]> = {
+  alg: ['signature'],
+  header_key: ['signature'],
+  crit: ['signature'],
+};
+
+function expectVerdict(v: { verdict: Verdict; reason: string }, failed: Set<string>) {
   if (v.verdict === 'valid') {
     expect(v.reason).toBe('ok');
-    expect(failed).toEqual([]);
+    expect([...failed]).toEqual([]);
     return;
   }
-  expect(failed.length).toBeGreaterThan(0);
-  if (SCHEMA_REASONS.has(v.reason)) {
-    expect(failed.includes('header') || failed.includes('schema')).toBe(true);
-    return;
-  }
-  expect(failed.includes(v.reason) || failed.includes('header') || failed.includes('schema')).toBe(
-    true,
-  );
-  if (PURE_RULES.has(v.reason)) {
-    // A rule the schemas cannot express: the vector must isolate it.
-    expect(failed).toContain(v.reason);
-    expect(failed).not.toContain('header');
-    expect(failed).not.toContain('schema');
-  }
+  expect(failed).toContain(v.reason);
+  const others = [...failed].filter((r) => r !== v.reason);
+  for (const r of others) expect(COMPANIONS[v.reason] ?? []).toContain(r);
 }
 
 describe('schemas', () => {
@@ -258,11 +256,13 @@ describe('vectors', () => {
 
   for (const s of subjects) {
     test(`subject ${JSON.stringify(s.input.slice(0, 40))}`, () => {
+      expect(normaliseIndependently(s.input)).toBe(s.normalised);
       if (s.normalised === null) {
         expect(subjectIsNormalised(s.input)).toBe(false);
         return;
       }
       expect(subjectIsNormalised(s.normalised)).toBe(true);
+      expect(normaliseIndependently(s.normalised)).toBe(s.normalised);
       expect(validators.lookup({ ...lookupBase(), subject: s.normalised })).toBe(true);
     });
   }

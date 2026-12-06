@@ -32,13 +32,15 @@ A schema cannot say everything the contract says. These rules are checked in cod
 | `iss`, `aud` | Equal to the expected app and tenant |
 | `lifetime` | App-signed messages: `exp - iat` ≤ 120 |
 | `answer_lifetime` | Answers: `exp - iat` = 300 |
-| `iat_future` | `iat` > `now + 30` is rejected |
-| `expired` | `exp` < `now - 30` is rejected |
+| `iat_future` | App-signed messages: `iat` > `now + 30` is rejected (DAC 9 does not ask apps to check an answer's `iat`) |
+| `expired` | `exp` ≤ `now - 30` is rejected (RFC 7519 4.1.4: not on or after `exp`, with 30 s skew) |
 | `return_uri` | Equal, as a string, to a registered return URI |
 | `subject` | Already normalised (contract 3) and at most 320 bytes of UTF-8 |
 | `req`, `state` | Answers: equal to the request's `jti` and `state`; `state` absent in lookup answers |
 
 Reasons the schemas catch themselves: `missing_claim`, `alg`, `header_key` (`jwk`, `jku`, `x5u`, `x5c`), `crit` (v1 defines no critical extension, so any `crit` is unknown), `iat`, `jti`, `state` (requests), `subject_and_confirm_email`, `blocking_variant`, `code`, `extra_claim`, `result`. Some rule reasons (`subject`, `typ`, `iss`) are also caught in part by a schema.
+
+The test maps every schema error to a reason and requires each invalid vector to fail for its own reason and no other (a forged `alg`, an embedded `jwk` or an unknown `crit` also makes JWS verification fail, which is allowed).
 
 Replay (`jti` seen before) needs state and is not in the vectors; the conformance suite tests it.
 
