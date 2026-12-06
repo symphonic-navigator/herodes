@@ -67,6 +67,13 @@ async function serve(env: Env): Promise<number> {
   };
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);
+  // Zero logging (S7): an error nobody caught must not reach stderr with its
+  // message or stack, which could hold request data. Only its class is logged.
+  process.on('unhandledRejection', (err) => logError('unhandled rejection', err));
+  process.on('uncaughtException', (err) => {
+    logError('uncaught exception', err);
+    process.exit(1); // state unknown: let the container restart
+  });
   return 0;
 }
 

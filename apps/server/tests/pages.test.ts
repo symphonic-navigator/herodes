@@ -14,6 +14,8 @@ const CTX: PageContext = {
   operator: 'Acme Ltd',
   regulation: 'the Example Minors Act',
   complaintContact: 'https://acme.example/contact',
+  privacyUrl: 'https://acme.example/privacy',
+  imprintUrl: 'https://acme.example/imprint',
   feedbackUrl: null,
   product: 'Acme Shop',
   variant: 'malicious_compliance',
@@ -64,13 +66,27 @@ describe('page rules (spec 7.1)', () => {
       expect(html).not.toContain('<style');
       expect(html).not.toMatch(/\son[a-z]+=/);
       for (const u of urls(html)) {
-        // Own paths, or the operator's configured links (contact, feedback).
+        // Own paths, or the operator's configured links (contact, feedback, privacy, imprint).
         const own = u.startsWith('/') && !u.startsWith('//');
-        const configured =
-          u === 'https://acme.example/contact' || u === 'https://rules.example/feedback';
+        const configured = [
+          'https://acme.example/contact',
+          'https://rules.example/feedback',
+          'https://acme.example/privacy',
+          'https://acme.example/imprint',
+        ].includes(u);
         expect(own || configured).toBe(true);
       }
       expect(html).toContain(`<link rel="stylesheet" href="${ASSETS.stylesheet.path}"/>`);
+    });
+
+    test(`${page}: footer links privacy, imprint and (outside deletion) the deletion page`, () => {
+      const html = view(page);
+      expect(html).toContain('href="https://acme.example/privacy"');
+      expect(html).toContain('href="https://acme.example/imprint"');
+      expect(html).toContain('>Privacy</a>');
+      const deletion = page.startsWith('delete');
+      expect(html.includes('href="/t/acme/delete"')).toBe(!deletion);
+      expect(view(page, { imprintUrl: null })).not.toContain('>Imprint</a>');
     });
 
     if (page !== 'invalid_link') {

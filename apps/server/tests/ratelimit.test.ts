@@ -57,6 +57,8 @@ describe('rate limits (spec 5.1)', () => {
       lookupPerMinute: 600,
       codesPerAddressPerHour: 3,
       codesPerClientPerHour: 10,
+      paidPerClientPerDay: 10,
+      paidPerIdentifierPerDay: 3,
     });
     expect(h.core.config.rateLimits.clientPerMinute).toBe(60);
     expect(h.core.config.rateLimits.codesPerAddressPerHour).toBe(3);

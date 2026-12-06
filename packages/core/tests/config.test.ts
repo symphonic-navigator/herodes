@@ -75,6 +75,7 @@ function example(): Any {
         regulation:
           'EU rules on protecting minors online: the Digital Services Act and the proposed EU KIDS Act, which explicitly covers small providers',
         complaintContact: 'https://acme.example/contact',
+        privacyUrl: 'https://acme.example/privacy',
         feedbackUrl: null,
         secretEnv: 'HERODES_ACME_SECRET',
         signingKeysEnv: 'HERODES_ACME_SIGNING_KEYS',
@@ -161,11 +162,31 @@ describe('loadConfig', () => {
     expect(load(b).tenants.acme?.inactivityDays).toBeNull();
   });
 
-  for (const field of ['regulation', 'complaintContact', 'operator']) {
+  for (const field of ['regulation', 'complaintContact', 'operator', 'privacyUrl']) {
     test(`missing ${field} is refused`, () => {
       refuses((c) => delete c.tenants.acme[field]);
     });
   }
+
+  test('two tenants may not name the same secret or signing keys variable (spec 2.3)', () => {
+    const e = refuses((c) => {
+      c.tenants.other = structuredClone(c.tenants.acme);
+    });
+    expect(e.message).toContain('same secret or signing keys variable');
+  });
+
+  test('privacyUrl and imprintUrl must be https; imprintUrl defaults to null', () => {
+    refuses((c) => {
+      c.tenants.acme.privacyUrl = 'http://acme.example/privacy';
+    });
+    refuses((c) => {
+      c.tenants.acme.imprintUrl = 'acme.example/imprint';
+    });
+    expect(load(example()).tenants.acme?.imprintUrl).toBeNull();
+    const b = example();
+    b.tenants.acme.imprintUrl = 'https://acme.example/imprint';
+    expect(load(b).tenants.acme?.imprintUrl).toBe('https://acme.example/imprint');
+  });
 
   test('smtp is required, and its URL must be set and be smtp:// or smtps://', () => {
     refuses((c) => delete c.tenants.acme.smtp);

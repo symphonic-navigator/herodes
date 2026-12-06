@@ -67,7 +67,15 @@ function decodePart(part: string): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
+/**
+ * Normalised, and without control characters: the identifier input separates
+ * its parts with 0x00 (spec 4.1), so the derivation refuses them, and a
+ * request that could never be derived is refused here, at `par`, `lookup` or
+ * `delete`, instead of failing in the middle of a flow (milestone 11 review).
+ */
 function isNormalised(subject: string): boolean {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what is refused
+  if (/[\u0000-\u001f\u007f]/.test(subject)) return false;
   try {
     return normaliseSubject(subject) === subject;
   } catch {

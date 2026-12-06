@@ -35,7 +35,9 @@
         "tokenPerMinute": { "$ref": "#/$defs/rate" },
         "lookupPerMinute": { "$ref": "#/$defs/rate" },
         "codesPerAddressPerHour": { "$ref": "#/$defs/rate" },
-        "codesPerClientPerHour": { "$ref": "#/$defs/rate" }
+        "codesPerClientPerHour": { "$ref": "#/$defs/rate" },
+        "paidPerClientPerDay": { "$ref": "#/$defs/rate" },
+        "paidPerIdentifierPerDay": { "$ref": "#/$defs/rate" }
       }
     },
     "derivation": {
@@ -79,6 +81,7 @@
         "operator",
         "regulation",
         "complaintContact",
+        "privacyUrl",
         "secretEnv",
         "signingKeysEnv",
         "smtp",
@@ -93,6 +96,19 @@
           "type": "string",
           "maxLength": 512,
           "pattern": "^(?:https://[^\\s]+|[^\\s@]+@[^\\s@]+)$"
+        },
+        "privacyUrl": {
+          "description": "The tenant's privacy notice (GDPR Art. 13), linked from every hosted page.",
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "^https://[^\\s]+$"
+        },
+        "imprintUrl": {
+          "description": "The operator's imprint (legal notice), linked from every hosted page when set.",
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string", "maxLength": 512, "pattern": "^https://[^\\s]+$" }
+          ]
         },
         "feedbackUrl": {
           "oneOf": [

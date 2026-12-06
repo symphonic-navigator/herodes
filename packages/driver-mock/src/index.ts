@@ -8,6 +8,7 @@
 //   mock:error   reports failed (technical failure)
 //   mock:slow    reports adult `slowMs` after the browser came back
 //   mock:paid    reports adult; declared paid, so it needs a cost cap
+//   mock:paid-error  reports failed; declared paid (the "Try again" loop of spec 5.4)
 //   mock:zkp     reports adult; declared zkp, EU-certified and double-blind
 //   mock:broken  throws when the session starts (a driver error)
 //
@@ -71,6 +72,14 @@ export const MOCK_METHODS: readonly MethodDescriptor[] = [
     hint: 'confirms; counts against the cost cap',
   },
   {
+    id: 'paid-error',
+    assurance: 'verified',
+    ...free,
+    paid: true,
+    label: 'Test: paid error',
+    hint: 'fails technically; counts against the cost cap',
+  },
+  {
     id: 'zkp',
     assurance: 'verified',
     paid: false,
@@ -95,6 +104,7 @@ const OUTCOME: Record<string, Outcome> = {
   error: 'failed',
   slow: 'adult',
   paid: 'adult',
+  'paid-error': 'failed',
   zkp: 'adult',
   broken: 'failed',
 };

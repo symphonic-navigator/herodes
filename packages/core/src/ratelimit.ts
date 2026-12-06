@@ -22,7 +22,9 @@ export type RateKind =
   | 'token'
   | 'lookup'
   | 'code_address'
-  | 'code_client';
+  | 'code_client'
+  | 'paid_client'
+  | 'paid_identifier';
 
 export interface RateKey {
   kind: RateKind;
@@ -45,7 +47,11 @@ export const DEFAULT_RATE_LIMITS: RateLimitConfig = {
   lookupPerMinute: 600,
   codesPerAddressPerHour: 3,
   codesPerClientPerHour: 10,
+  paidPerClientPerDay: 10,
+  paidPerIdentifierPerDay: 3,
 };
+
+const DAY_SECONDS = 86_400;
 
 export function rateRules(c: RateLimitConfig): Record<RateKind, RateRule> {
   return {
@@ -57,6 +63,8 @@ export function rateRules(c: RateLimitConfig): Record<RateKind, RateRule> {
     lookup: { limit: c.lookupPerMinute, windowSeconds: 60 },
     code_address: { limit: c.codesPerAddressPerHour, windowSeconds: 3600 },
     code_client: { limit: c.codesPerClientPerHour, windowSeconds: 3600 },
+    paid_client: { limit: c.paidPerClientPerDay, windowSeconds: DAY_SECONDS },
+    paid_identifier: { limit: c.paidPerIdentifierPerDay, windowSeconds: DAY_SECONDS },
   };
 }
 

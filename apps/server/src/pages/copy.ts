@@ -36,6 +36,11 @@ export const COPY = {
     footer: (v: CopyVars) =>
       `How this works: you go to ${v.operator}'s age check once. It tells ${v.product} only "confirmed" or "not confirmed". It does not keep your date of birth, documents or photos.`,
   },
+  footerLinks: {
+    privacy: 'Privacy',
+    imprint: 'Imprint',
+    delete: 'Delete my age confirmation',
+  },
   email: {
     title: 'Confirm your age',
     heading: (product: string) => `Confirm your age for ${product}`,

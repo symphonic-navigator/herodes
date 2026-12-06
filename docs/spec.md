@@ -74,7 +74,7 @@ The host name is neutral and is never committed: docs and tests use `age.example
    Codes per S1 (5.2).
 4. **Derive (M5).** Only now, with an identifier that is authenticated (code confirmed, or vouched by a verified app signature), Herodes runs the derivation (4.2) under the derivation semaphore and reads the record.
 5. **Existing record.**
-   - Confirmed and not due for re-verification: the flow ends `confirmed`.
+   - Confirmed, not due for re-verification, and from a method the flow's profile offers (`methods` or `fallback`): the flow ends `confirmed`. A confirmation from a method the profile does not offer counts as absent, so `euCertifiedOnly`, `zkpOnly` and `doubleBlindOnly` also limit which past confirmations are accepted, and removing a method from a profile retires the confirmations it produced there (milestone 11 review). Lookups apply the same rule with the app's default profile.
    - Blocked: the "not confirmed" page with the remaining time; the flow ends `not_confirmed` when the person follows its link.
 6. **Method choice.** The methods of the profile, in profile order, minus paid methods while the cost cap is reached or the person's paid block runs (5.4, 5.5). An empty list shows the "try again tomorrow" page (S8). A single method is still shown as a choice: the person should see what is about to happen.
 7. **Hand-over.** The driver starts a session at the proof source and returns a hand-over: a redirect (Yoti, Didit) or a wallet presentation (same-device deep link and cross-device QR, both offered; the device decides only which is shown first, per Chris's decision in brief 3.1).
@@ -172,6 +172,8 @@ All counters in Redis with TTLs. Client addresses and identifiers reach Redis on
 | per app, `lookup` and `delete` together (S2) | 600 / minute, lookups counted per day in statistics | `lookupPerMinute` |
 | per address, code sending (M5, S1) | 3 / hour | `codesPerAddressPerHour` |
 | per client address, code sending | 10 / hour | `codesPerClientPerHour` |
+| per client address, paid sessions started (5.4) | 10 / UTC day | `paidPerClientPerDay` |
+| per authenticated identifier, paid sessions started (5.4) | 3 / UTC day | `paidPerIdentifierPerDay` |
 
 Milestone 7 added the rows for the API (DAC 8 asks for limits on every endpoint per app and per client address): an app's server sends all its requests from few addresses, so the browser row (60 / minute) cannot apply to it; driver callbacks and the waiting page's poll (every 2 seconds) count there too. Windows are fixed and aligned to UTC (minute, 10 minutes, hour); a hit over the limit still counts. Every limit is configuration (`rateLimits`, section 8.1) with this table as defaults.
 
@@ -196,6 +198,8 @@ Required for every paid method (`paid: true`): `perDay` and `perMonth` counts of
 - Counters live in MongoDB (`costs`, per tenant, driver and window): they must survive restarts, otherwise a restart resets the month. They hold counts only.
 - When the cap is reached, paid methods are left out for everyone until the window resets. No mark on individuals.
 - Milestone 7 details: the cap is required for **every driver that offers a paid method**, whether a profile uses one or not. The session is reserved against both windows (MongoDB `$inc` guarded by the cap, `costs` documents `{ _id: "<tenant>:<driver>:d:<YYYY-MM-DD>" | "…:m:<YYYY-MM>", n, x }`) right before the driver starts it; a reservation refused because someone else took the last one sends the person back to the method choice without that method. A reservation stays counted when the driver then fails, because the provider may bill it. A flow already past the choice finishes after its window closes. The statistic `cap_reached` counts flows that met a reached cap (on reaching the method choice, and on a refused reservation), at most once per flow.
+
+- **One person must not use up the cap for everyone** (milestone 11, second blue-team review). A flow starts at most two paid sessions ("Try again" included); paid sessions also count per client address and per authenticated identifier (its `lookup_id`, under the rate limiter's daily HMAC key) per UTC day (5.1). Past any of these, the flow no longer offers paid methods, exactly as at the cap: free methods stay, and with none left the S8 page appears.
 
 ### 5.5 Nobody locked out silently (S8)
 
@@ -296,6 +300,7 @@ Built in milestone 10 from spike 1B (`docs/findings/yoti-didit.md`); both give a
 - `yoti`: methods `digital-id` (`verified`), `age-estimation` (`estimated`), `id-document` (`verified`); sessions of type `OVER` with threshold 18 for exactly one method. `COMPLETE` with `age` 18 → `adult`, `FAIL` → `not_adult` (for `age-estimation` → `failed`: an estimate below the threshold is no proof of being under 18, so no block, 3.1 step 9), `ERROR`, `CANCELLED`, `EXPIRED` → `failed`; anything else that is not pending fails closed.
 - `didit`: methods `id-document` (`verified`) and `age-estimation` (`estimated`), each bound to a configured workflow that must be the method's ISO/IEC 27566-1 template with threshold 18: `configure()` reads it from Didit and refuses to start otherwise (when Didit cannot be reached at start, the check runs before the method's first session instead, so a Didit outage does not keep every tenant down). Behind that, a decision carrying evidence (date of birth, age, name, document number, image) reports `failed`. `Approved` → `adult`, `Declined` → `not_adult` (for `age-estimation` → `failed`, as for Yoti), `Abandoned`, `Expired` → `failed`, `In Review` waits. Ended sessions are deleted at Didit (`privacy_erasure`, configurable).
 - All methods `paid`, not `euCertified`, not `zkp`, not `doubleBlind` (Yoti's `double_blind` option is not used in v1).
+- **Age estimation with a buffer** (milestone 11, second blue-team review): `age-estimation` asks for a threshold of `estimationThreshold` (driver configuration, 18 to 30, default 25) instead of 18, for Yoti in the session and for Didit as the threshold its estimation workflow must have; the record still stores `th: 18`. Why: an estimate's error is a few years around the threshold, and the Commission's guidelines on Art. 28 DSA accept estimation only where it is accurate enough; a "challenge 25" buffer is the common practice. Someone between 18 and the buffer ends `failed` and can use another method.
 - Verified at v0.1.0 against provider mocks written from the public documentation only; the manual workflow `sandbox-commercial.yml` checks them against the real sandboxes and records the answers once keys exist; it cannot receive webhooks, so their signatures are first checked against real providers on staging. Every provider call times out after 10 s.
 
 ## 7. Hosted pages
@@ -335,6 +340,8 @@ tenants:
     operator: Acme Ltd
     regulation: "EU rules on protecting minors online: the Digital Services Act and the proposed EU KIDS Act, which explicitly covers small providers"
     complaintContact: https://acme.example/contact
+    privacyUrl: https://acme.example/privacy      # required, linked from every hosted page (GDPR Art. 13)
+    imprintUrl: https://acme.example/imprint      # optional
     feedbackUrl: null
     secretEnv: HERODES_ACME_SECRET
     signingKeysEnv: HERODES_ACME_SIGNING_KEYS
@@ -417,6 +424,10 @@ Test-first per brief 8. Beyond unit tests per package:
 - **Lookup oracle** (S2): an app learns whether a subject it names is confirmed. Rate-limited, counted.
 - **Expiry dates** (4.3): a dump shows how many blocks are recent.
 - **Wallet availability**: where no national solution exists yet, the `eu` profile has nothing to offer; S8 makes this visible instead of silent.
+- **"Recently failed" for vouching apps** (second blue-team review MF1): an app that vouches for a subject and drives the hosted pages itself sees the blocked page instead of the method choice while the subject is blocked (24 hours, or `paidBlockDays` for paid methods), so it can learn of a recent `not_adult`. The lookup endpoint hides this; the flow cannot fully. Open for Chris's decision.
+- **Deleting one's own block** (crypto review M2): deletion removes a block too, so the person can retry at once. Open with the item above.
+- **Code guessing** (crypto review L1): about 15 guesses per hour per address within the code limits; counters reset on restart.
+- **Derivation capacity, restarts, shared NAT**: see `docs/security.md` section 4.
 
 ## 13. Open for the build (brief 7)
 

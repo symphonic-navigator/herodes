@@ -99,8 +99,8 @@ export function registerFlowRoutes(app: Hono, core: Core, trustProxy: boolean): 
   );
   app.post(
     '/t/:tenant/f/method',
-    withTenant(async (tenant, c, cookie) =>
-      core.flows.choose(tenant, cookie, (await formField(c.req.raw, 'method')) ?? ''),
+    withTenant(async (tenant, c, cookie, client) =>
+      core.flows.choose(tenant, cookie, (await formField(c.req.raw, 'method')) ?? '', client),
     ),
   );
   app.post(

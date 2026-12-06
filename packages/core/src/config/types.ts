@@ -46,6 +46,10 @@ export interface TenantConfig {
   operator: string;
   regulation: string;
   complaintContact: string;
+  /** The privacy notice, linked from every hosted page (GDPR Art. 13). */
+  privacyUrl: string;
+  /** The operator's imprint, linked from every hosted page when set. */
+  imprintUrl: string | null;
   feedbackUrl: string | null;
   secretEnv: string;
   signingKeysEnv: string;
@@ -88,6 +92,10 @@ export interface RateLimitConfig {
   codesPerAddressPerHour: number;
   /** Per client address, codes sent, per hour. */
   codesPerClientPerHour: number;
+  /** Per client address, paid sessions started, per UTC day (cost cap protection). */
+  paidPerClientPerDay: number;
+  /** Per authenticated identifier, paid sessions started, per UTC day. */
+  paidPerIdentifierPerDay: number;
 }
 
 export interface HerodesConfig {

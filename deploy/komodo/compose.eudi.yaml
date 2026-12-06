@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Extra compose file for the `eudi` driver (spec 6.4): the official verifier
+# backend as a sidecar, and the trust validator that checks every issuer
+# against the EU age verification trusted list. Add it after compose.yaml.
+#
+# Never run the verifier without the trust validator: the verifier then trusts
+# every issuer. VERIFIER_TRUSTVALIDATOR_SERVICEURL is therefore fixed here and
+# not configurable.
+#
+# The host directory HERODES_EUDI_DIR (read-only, outside the repository) holds:
+#   verifier.jks                  the verifier's access certificate and key (not self-signed)
+#   trust-validator.properties    trust sources; start from eudi/trust-validator.properties.example
+#   the keystores that file names (signers of the trusted lists)
+# See docs/deployment.md, "The eudi sidecars".
+
+services:
+  verifier:
+    # av-srv-verifier-endpoint v0.0.1; move the digest only together with a new
+    # recording (conformance-eudi.yml) and SIDECAR_SETTINGS in packages/driver-eudi/src/trust.ts.
+    image: ghcr.io/eu-digital-identity-wallet/av-srv-verifier-endpoint@sha256:889652f9aeb4df65b1301ee04f0c6d65a38ec2c93abd03988171acfaea6a67ac
+    restart: unless-stopped
+    environment:
+      # Wallets fetch request objects and post their responses under https://APP_HOST/wallet/.
+      VERIFIER_PUBLICURL: https://${APP_HOST:?set APP_HOST}
+      VERIFIER_CLIENTIDPREFIX: ${HERODES_VERIFIER_CLIENT_ID_PREFIX:-x509_san_dns}
+      VERIFIER_ORIGINALCLIENTID: ${APP_HOST}
+      VERIFIER_ACCESS_CERTIFICATE_KEYSTORE: file:///eudi/verifier.jks
+      VERIFIER_ACCESS_CERTIFICATE_KEYSTORE_TYPE: ${HERODES_VERIFIER_KEYSTORE_TYPE:-jks}
+      VERIFIER_ACCESS_CERTIFICATE_KEYSTORE_PASSWORD: ${HERODES_VERIFIER_KEYSTORE_PASSWORD:?set HERODES_VERIFIER_KEYSTORE_PASSWORD}
+      VERIFIER_ACCESS_CERTIFICATE_ALIAS: ${HERODES_VERIFIER_KEY_ALIAS:-access_certificate}
+      VERIFIER_ACCESS_CERTIFICATE_PASSWORD: ${HERODES_VERIFIER_KEY_PASSWORD:?set HERODES_VERIFIER_KEY_PASSWORD}
+      VERIFIER_ACCESS_CERTIFICATE_SIGNING_ALGORITHM: ${HERODES_VERIFIER_SIGNING_ALGORITHM:-ES256}
+      # Issuer trust: always through the trust validator below (spec 6.4).
+      VERIFIER_TRUSTVALIDATOR_SERVICEURL: http://trust-validator:8080/trust
+      # SIDECAR_SETTINGS (packages/driver-eudi/src/trust.ts). The image's default is
+      # always-accept: this line is what makes it refuse.
+      VERIFIER_ALWAYSACCEPTWALLETRESPONSE: "false"
+      VERIFIER_RESPONSE_MODE: DirectPost
+      VERIFIER_MDOC_REDIRECTURICLIENTIDINDEVICEAUTHHANDOVER: "true"
+      VERIFIER_MAXAGE: PT30M
+      VERIFIER_PRESENTATIONS_CLEANUP_MAXAGE: PT30M
+      # The sidecar logs transaction ids and response codes at INFO; its container log is off as well.
+      LOGGING_LEVEL_ROOT: ERROR
+      LOGGING_LEVEL_ORG_SPRINGFRAMEWORK: ERROR
+      SPRING_WEB_ERROR_INCLUDE_STACKTRACE: NEVER
+    volumes:
+      - ${HERODES_EUDI_DIR:?set HERODES_EUDI_DIR}:/eudi:ro
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: ${HERODES_VERIFIER_MEM_LIMIT:-768m}
+    logging: { driver: none }
+    depends_on: [trust-validator]
+    # default: herodes reaches the /ui API at http://verifier:8080 (never routed).
+    # traefik-proxy: wallets reach /wallet/ only.
+    networks: [default, traefik-proxy]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=traefik-proxy
+      # Only the wallet-facing paths; the /ui API (transactions, results) is never public.
+      - traefik.http.routers.${APP_ROUTER:-herodes}-wallet.rule=Host(`${APP_HOST}`) && (PathPrefix(`/wallet/request.jwt/`) || PathPrefix(`/wallet/direct_post/`) || Path(`/wallet/public-keys.json`))
+      - traefik.http.routers.${APP_ROUTER:-herodes}-wallet.entrypoints=websecure
+      # No resolver of its own: the herodes router's certificate (or wildcard) for the same host
+      # serves it, so this router never asks for a second certificate.
+      - traefik.http.routers.${APP_ROUTER:-herodes}-wallet.tls=true
+      - traefik.http.routers.${APP_ROUTER:-herodes}-wallet.observability.accesslogs=false
+      - traefik.http.routers.${APP_ROUTER:-herodes}-wallet.observability.tracing=false
+      - traefik.http.routers.${APP_ROUTER:-herodes}-wallet.observability.metrics=false
+      - traefik.http.services.${APP_ROUTER:-herodes}-wallet.loadbalancer.server.port=8080
+
+  trust-validator:
+    # eudi-srv-trust-validator 0.3.1-alpha
+    image: ghcr.io/eu-digital-identity-wallet/eudi-srv-trust-validator@sha256:99f8128fea47a4b9947cf3fca898832c5ff0acdb9b93d25ffd073a549e11c3dd
+    restart: unless-stopped
+    environment:
+      # Trust sources come from this file; without it the service does not start
+      # (no "optional:" prefix), so the verifier has no trust and refuses presentations.
+      SPRING_CONFIG_ADDITIONAL_LOCATION: file:/eudi/trust-validator.properties
+      LOGGING_LEVEL_ROOT: ERROR
+      LOGGING_LEVEL_ORG_SPRINGFRAMEWORK: ERROR
+      LOGGING_LEVEL_EU_EUROPA_ESIG: ERROR
+      SPRING_WEB_ERROR_INCLUDE_STACKTRACE: NEVER
+      MANAGEMENT_ENDPOINTS_ACCESS_DEFAULT: none
+      TRUST_VALIDATOR_DSS_FILE_CACHE_LOCATION: /tmp/dss-cache
+      TRUST_VALIDATOR_LOTE_FILE_CACHE_LOCATION: /tmp/lote-cache
+    volumes:
+      - ${HERODES_EUDI_DIR}:/eudi:ro
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: ${HERODES_TRUST_VALIDATOR_MEM_LIMIT:-768m}
+    logging: { driver: none }
+    # default: only the verifier asks it. egress: it downloads the trusted lists.
+    networks: [default, egress]

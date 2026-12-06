@@ -169,6 +169,7 @@ export function renderPage(view: PageView, opts: RenderOptions = {}): string {
   return `<!doctype html>\n${renderToStaticMarkup(
     <Layout
       title={TITLES[view.page]}
+      footer={{ ctx: view.ctx, deletion: view.page.startsWith('delete') }}
       {...(waiting ? { waiting } : {})}
       {...(refresh ? { refresh } : {})}
     >

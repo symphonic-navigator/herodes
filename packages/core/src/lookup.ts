@@ -16,14 +16,18 @@ import type { DacResult } from './answers.js';
 import type { HerodesConfig } from './config/types.js';
 import { ConfigError } from './errors.js';
 import { RecordStore } from './records.js';
-import { readRecord, type SubjectKeys } from './subject.js';
+import { confirmationCounts, readRecord, type SubjectKeys } from './subject.js';
 import type { Tenant } from './tenant.js';
 
 type Derive = (tenant: Tenant, app: string, subject: string) => Promise<SubjectKeys>;
 
 const DAY = 86_400;
 
-/** `confirmed` only for a live, opened confirmation not due for re-verification; refreshes `x` (spec 4.3). */
+/**
+ * `confirmed` only for a live, opened confirmation that the app's default
+ * profile accepts (DAC lookups name no profile) and that is not due for
+ * re-verification; refreshes `x` (spec 4.3).
+ */
 export async function lookup(
   derive: Derive,
   tenant: Tenant,
@@ -35,10 +39,16 @@ export async function lookup(
   const keys = await derive(tenant, appId, subject);
   if (!app?.config.rememberConfirmations) return 'not_confirmed';
   const record = await readRecord(tenant, keys, now);
-  if (record?.content.k !== 'c') return 'not_confirmed';
+  const content = record?.content;
+  if (
+    !record ||
+    !content ||
+    !confirmationCounts(app.config.profiles[app.config.defaultProfile], content)
+  )
+    return 'not_confirmed';
   const r = tenant.config.reverifyDays;
-  if (r !== null && record.content.at + r * DAY <= now) return 'not_confirmed';
-  const x = recordExpiry(record.content, {
+  if (r !== null && content.at + r * DAY <= now) return 'not_confirmed';
+  const x = recordExpiry(content, {
     reverifyDays: r,
     inactivityDays: tenant.config.inactivityDays,
     lastUse: now,

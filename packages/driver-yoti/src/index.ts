@@ -70,13 +70,23 @@ export const YOTI_METHODS: readonly MethodDescriptor[] = [
 
 export type YotiMethod = 'digital-id' | 'age-estimation' | 'id-document';
 
-/** The session object per method: threshold 18 only, nothing that returns an age (spike 1B). */
-export function methodBody(method: YotiMethod): Record<string, unknown> {
+/**
+ * The session object per method: one threshold, nothing that returns an age
+ * (spike 1B). Age estimation uses `estimationThreshold` (default 25), a buffer
+ * above 18 for the estimate's error, as the Commission's guidelines on
+ * Art. 28 DSA expect of estimation; the record still says 18.
+ */
+export function methodBody(
+  method: YotiMethod,
+  estimationThreshold = DEFAULT_ESTIMATION_THRESHOLD,
+): Record<string, unknown> {
   switch (method) {
     case 'digital-id':
       return { digital_id: { allowed: true, threshold: 18, age_estimation_allowed: false } };
     case 'age-estimation':
-      return { age_estimation: { allowed: true, threshold: 18, level: 'PASSIVE' } };
+      return {
+        age_estimation: { allowed: true, threshold: estimationThreshold, level: 'PASSIVE' },
+      };
     case 'id-document':
       return { doc_scan: { allowed: true, threshold: 18, level: 'PASSIVE' } };
   }
@@ -85,6 +95,8 @@ export function methodBody(method: YotiMethod): Record<string, unknown> {
 /** An attempt lives as long as a flow may (spec 3.3); Yoti's session as long. */
 export const SESSION_SECONDS = 30 * 60;
 const THRESHOLD = 18;
+/** Age estimation passes only at this estimated age or above (a buffer for its error). */
+export const DEFAULT_ESTIMATION_THRESHOLD = 25;
 const MAX_BODY = 64 * 1024;
 
 export const DEFAULT_API_URL = 'https://age.yoti.com/api/v1';
@@ -103,6 +115,8 @@ export interface YotiConfig {
   serviceUrl?: string;
   /** How often returned attempts are read again while pending; default 3000 ms. */
   pollMs?: number;
+  /** Threshold of `age-estimation`, 18 to 30; default 25 (a buffer for the estimate's error). */
+  estimationThreshold?: number;
 }
 
 type Env = Record<string, string | undefined>;
@@ -143,12 +157,22 @@ interface Parsed {
   apiUrl: string;
   serviceUrl: string;
   pollMs: number;
+  estimationThreshold: number;
 }
 
 async function parseConfig(cfg: unknown, env: Env): Promise<Parsed> {
   if (typeof cfg !== 'object' || cfg === null || Array.isArray(cfg)) invalid();
-  const { sdkIdEnv, keyEnv, notificationKeyEnv, apiUrl, serviceUrl, pollMs, costCap, ...rest } =
-    cfg as Record<string, unknown>;
+  const {
+    sdkIdEnv,
+    keyEnv,
+    notificationKeyEnv,
+    apiUrl,
+    serviceUrl,
+    pollMs,
+    estimationThreshold,
+    costCap,
+    ...rest
+  } = cfg as Record<string, unknown>;
   if (Object.keys(rest).length > 0) invalid();
   // Every method is paid; the core refuses a profile naming one without a cap (spec 5.4).
   void costCap;
@@ -168,6 +192,17 @@ async function parseConfig(cfg: unknown, env: Env): Promise<Parsed> {
       invalid();
     poll = pollMs;
   }
+  let estimation = DEFAULT_ESTIMATION_THRESHOLD;
+  if (estimationThreshold !== undefined) {
+    if (
+      typeof estimationThreshold !== 'number' ||
+      !Number.isInteger(estimationThreshold) ||
+      estimationThreshold < 18 ||
+      estimationThreshold > 30
+    )
+      invalid();
+    estimation = estimationThreshold;
+  }
   return {
     sdkId,
     key,
@@ -175,6 +210,7 @@ async function parseConfig(cfg: unknown, env: Env): Promise<Parsed> {
     apiUrl: baseUrl(apiUrl, DEFAULT_API_URL),
     serviceUrl: baseUrl(serviceUrl, DEFAULT_SERVICE_URL),
     pollMs: poll,
+    estimationThreshold: estimation,
   };
 }
 
@@ -196,7 +232,13 @@ const KNOWN_RESULT_METHODS = new Set(Object.values(RESULT_METHOD));
  * so it must not block them (spec 3.1 step 9, 5.3); they may try another
  * method at once.
  */
-export function verdictOf(result: unknown, reference: string, method: YotiMethod): Verdict {
+export function verdictOf(
+  result: unknown,
+  reference: string,
+  method: YotiMethod,
+  estimationThreshold = DEFAULT_ESTIMATION_THRESHOLD,
+): Verdict {
+  const expected = method === 'age-estimation' ? estimationThreshold : THRESHOLD;
   if (typeof result !== 'object' || result === null) return 'failed';
   const r = result as Record<string, unknown>;
   if (r.type !== undefined && r.type !== 'OVER') return 'failed';
@@ -212,7 +254,7 @@ export function verdictOf(result: unknown, reference: string, method: YotiMethod
   switch (r.status) {
     case 'COMPLETE':
       // `age` is the threshold the person passed (type OVER); anything else is not ours.
-      return r.age === THRESHOLD ? 'adult' : 'failed';
+      return r.age === expected ? 'adult' : 'failed';
     case 'FAIL':
       return method === 'age-estimation' ? 'failed' : 'not_adult';
     case 'ERROR':
@@ -294,7 +336,7 @@ export class YotiDriver implements Driver {
     const notify = ctx.publicUrl('/notify');
     const body = {
       type: 'OVER',
-      ...methodBody(method),
+      ...methodBody(method, c.estimationThreshold),
       ttl: SESSION_SECONDS,
       reference_id: reference,
       callback: { url: back, auto: true },
@@ -336,7 +378,7 @@ export class YotiDriver implements Driver {
     });
     if (res.status === 404) return 'failed';
     if (!res.ok) throw new TypeError('yoti unavailable');
-    return verdictOf(await res.json(), reference, a.method as YotiMethod);
+    return verdictOf(await res.json(), reference, a.method as YotiMethod, c.estimationThreshold);
   }
 
   /**

@@ -34,6 +34,11 @@ We do not offer a separate version for younger users. Building and running one s
 
 How this works: you go to {operator}'s age check once. It tells {product} only "confirmed" or "not confirmed". It does not keep your date of birth, documents or photos.
 
+## Footer links (every hosted page)
+
+[Privacy] · [Imprint] · [Delete my age confirmation]
+*(Added in milestone 11 after the second blue-team review, for GDPR Art. 13: the email page collects an address, so the operator's privacy notice must be one click away. "Privacy" links the tenant's `privacyUrl` (required), "Imprint" its `imprintUrl` (only when set), "Delete my age confirmation" the tenant's deletion page (left out on the deletion pages themselves). All open in a new tab, so a running check is not lost.)*
+
 ## Hosted pages
 
 ### Email

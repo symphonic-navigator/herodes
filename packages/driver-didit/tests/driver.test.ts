@@ -136,6 +136,32 @@ describe('didit driver: methods and configuration', () => {
     await new DiditDriver(ENV, mock.fetch).configure({ ...OK_CFG, apiUrl: mock.apiUrl }, BARE);
   });
 
+  test('age estimation needs its buffer threshold (default 25, configurable 18 to 30)', async () => {
+    const mock = new DiditMock();
+    const est = { workflows: { 'age-estimation': AGE_ESTIMATION_WORKFLOW }, apiUrl: mock.apiUrl };
+    await new DiditDriver(ENV, mock.fetch).configure({ ...OK_CFG, ...est }, BARE);
+    // The template at 18: refused by default, accepted when the operator sets 18.
+    mock.workflows.set(AGE_ESTIMATION_WORKFLOW, {
+      ...(mock.workflows.get(AGE_ESTIMATION_WORKFLOW) as Record<string, unknown>),
+      age_threshold: 18,
+    });
+    await expect(
+      new DiditDriver(ENV, mock.fetch).configure({ ...OK_CFG, ...est }, BARE),
+    ).rejects.toThrow();
+    await new DiditDriver(ENV, mock.fetch).configure(
+      { ...OK_CFG, ...est, estimationThreshold: 18 },
+      BARE,
+    );
+    for (const bad of [17, 31, 20.5, '25']) {
+      await expect(
+        new DiditDriver(ENV, mock.fetch).configure(
+          { ...OK_CFG, ...est, estimationThreshold: bad },
+          BARE,
+        ),
+      ).rejects.toThrow();
+    }
+  });
+
   test('Didit down at start: the server starts, and the workflow is checked before its first session', async () => {
     const mock = new DiditMock();
     const reports: Array<[string, Outcome]> = [];

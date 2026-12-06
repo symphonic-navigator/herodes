@@ -43,7 +43,7 @@ import { type BlockingVariant, consumeRequest } from './par.js';
 import { codeAllowed, type RateLimiter } from './ratelimit.js';
 import { getSealed, newSecret, putSealed, sealedKey, secretFrom } from './sealed.js';
 import type { StatEvent, Stats } from './stats.js';
-import { readRecord, type SubjectKeys } from './subject.js';
+import { confirmationCounts, readRecord, type SubjectKeys } from './subject.js';
 import type { AppRuntime, Tenant } from './tenant.js';
 
 /** Absolute lifetime of a flow and its idle limit (spec 3.3). */
@@ -54,6 +54,8 @@ export const FLOW_GRACE_SECONDS = 30 * 60;
 /** Free methods stay blocked this long after `not_adult` (spec 5.3). */
 export const BLOCK_SECONDS = 24 * 60 * 60;
 const DAY = 86_400;
+/** Paid sessions one flow may start ("Try again" included), spec 5.4. */
+const PAID_PER_FLOW = 2;
 
 export type Step =
   | 'blocking'
@@ -94,6 +96,9 @@ export interface FlowState {
   ck?: string;
   /** Paid methods blocked until (spec 5.3), from the record. */
   pu?: number;
+  /** Paid sessions this flow started, and whether a paid-session limit was hit (spec 5.4). */
+  pn?: number;
+  pq?: true;
   started: number;
   touched: number;
 }
@@ -141,6 +146,9 @@ export interface PageContext {
   operator: string;
   regulation: string;
   complaintContact: string;
+  /** Linked from the footer of every page (GDPR Art. 13). */
+  privacyUrl: string;
+  imprintUrl: string | null;
   feedbackUrl: string | null;
   product: string | null;
   variant: BlockingVariant;
@@ -210,7 +218,8 @@ interface Loaded {
 
 /** A wallet link for the QR code: `<scheme>://…`, printable ASCII, never a script or data scheme. */
 function isWalletLink(link: unknown): link is string {
-  if (typeof link !== 'string' || link.length > 2048) return false;
+  // 1024 each: both links live in the flow state, which has a fixed size (spec 3.3).
+  if (typeof link !== 'string' || link.length > 1024) return false;
   const m = /^([a-z][a-z0-9+.-]{0,31}):\/\/[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]+$/.exec(link);
   if (!m) return false;
   return !['javascript', 'data', 'vbscript', 'file', 'blob', 'http', 'https'].includes(
@@ -240,6 +249,8 @@ export function pageContext(
     operator: c.operator,
     regulation: c.regulation,
     complaintContact: c.complaintContact,
+    privacyUrl: c.privacyUrl,
+    imprintUrl: c.imprintUrl,
     feedbackUrl: c.feedbackUrl,
     product: app?.config.product ?? null,
     variant,
@@ -433,7 +444,10 @@ export class FlowEngine {
     const profile = l.app.config.profiles[l.flow.profile];
     if (!profile) return { main: [], fallback: [], capped: false };
     const now = this.now();
-    const paidBlocked = l.flow.pu !== undefined && l.flow.pu > now;
+    const paidBlocked =
+      (l.flow.pu !== undefined && l.flow.pu > now) ||
+      l.flow.pq === true ||
+      (l.flow.pn ?? 0) >= PAID_PER_FLOW;
     const all = [...profile.methods, ...(profile.fallback ?? [])];
     const paidDrivers = new Set(
       all.filter((id) => tenant.methods.get(id)?.paid).map((id) => id.slice(0, id.indexOf(':'))),
@@ -455,6 +469,24 @@ export class FlowEngine {
     const main = profile.methods.filter(usable);
     const fallback = (profile.fallback ?? []).filter(usable);
     return { main, fallback, capped };
+  }
+
+  /**
+   * Counts a paid session against the per-flow, per-client and per-identifier
+   * limits (spec 5.4) and says whether it may start. The identifier is the
+   * flow's derived lookup id, so Redis sees it only under the limiter's key.
+   */
+  private async paidAllowed(tenant: Tenant, l: Loaded, client: string): Promise<boolean> {
+    if ((l.flow.pn ?? 0) >= PAID_PER_FLOW) return false;
+    const now = this.now();
+    const limiter = this.deps.limiter;
+    if (!(await limiter.hit(tenant, { kind: 'paid_client', value: client }, now))) return false;
+    if (l.flow.lid) {
+      const ok = await limiter.hit(tenant, { kind: 'paid_identifier', value: l.flow.lid }, now);
+      if (!ok) return false;
+    }
+    l.flow.pn = (l.flow.pn ?? 0) + 1;
+    return true;
   }
 
   /** `entering`: the flow just reached the method choice, so a reached cap is counted once (5.6). */
@@ -691,7 +723,12 @@ export class FlowEngine {
     l.flow.ck = toBase64Url(keys.contentKey);
     const now = this.now();
     const record = await readRecord(tenant, keys, now);
-    if (record?.content.k === 'c' && l.app.config.rememberConfirmations) {
+    const profile = l.app.config.profiles[l.flow.profile];
+    if (
+      record?.content.k === 'c' &&
+      l.app.config.rememberConfirmations &&
+      confirmationCounts(profile, record.content)
+    ) {
       const r = tenant.config.reverifyDays;
       const due = r !== null && record.content.at + r * DAY <= now;
       if (!due) {
@@ -729,11 +766,16 @@ export class FlowEngine {
   }
 
   /** The person picks a method (step 6 to 7). */
-  choose(tenant: Tenant, cookie: string | null, method: string): Promise<FlowView> {
-    return this.guard(tenant, () => this.chooseIn(tenant, cookie, method));
+  choose(tenant: Tenant, cookie: string | null, method: string, client: string): Promise<FlowView> {
+    return this.guard(tenant, () => this.chooseIn(tenant, cookie, method, client));
   }
 
-  private async chooseIn(tenant: Tenant, cookie: string | null, method: string): Promise<FlowView> {
+  private async chooseIn(
+    tenant: Tenant,
+    cookie: string | null,
+    method: string,
+    client: string,
+  ): Promise<FlowView> {
     const l = await this.load(tenant, cookie);
     if (!l) return this.invalid(tenant);
     if (this.timedOut(l.flow)) return this.page(tenant, l, 'timeout');
@@ -744,6 +786,15 @@ export class FlowEngine {
     const driver = tenant.drivers.get(driverId);
     const profile = l.app.config.profiles[l.flow.profile];
     if (!driver || !profile) return this.render(tenant, l);
+    // Spec 5.4: one person must not use up the cap for everyone. Paid sessions are limited
+    // per flow, per client address and per identifier; past a limit, paid methods are no
+    // longer offered in this flow, as at the cap.
+    if (tenant.methods.get(method)?.paid && !(await this.paidAllowed(tenant, l, client))) {
+      l.flow.pq = true;
+      l.flow.step = 'methods';
+      await this.save(tenant, l);
+      return this.methodsPage(tenant, l);
+    }
     // Spec 5.4: a paid session is counted when it is created, and only while the cap has room.
     if (
       tenant.methods.get(method)?.paid &&
@@ -879,7 +930,12 @@ export class FlowEngine {
     if (outcome === 'not_adult') {
       l.flow.step = 'not_adult';
       await this.save(tenant, l);
-      if (keys) {
+      // A live confirmation stays (second blue-team review SF5): one failed check, for
+      // example a document an adult's camera could not read, must not undo it for every
+      // app of the tenant, and an app vouching for someone else's subject must not be
+      // able to wipe it. The flow still ends `not_confirmed`.
+      const existing = keys ? await readRecord(tenant, keys, now) : null;
+      if (keys && existing?.content.k !== 'c') {
         const paidDays = tenant.config.paidBlockDays;
         const u = now + BLOCK_SECONDS;
         const pu = paidDays !== null ? now + paidDays * DAY : undefined;

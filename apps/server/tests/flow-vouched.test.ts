@@ -296,6 +296,9 @@ describe('tenant separation (spec 11)', () => {
         tenants.beta = structuredClone(tenants.acme);
         tenants.beta.secretEnv = 'HERODES_BETA_SECRET';
         env.HERODES_BETA_SECRET = Buffer.alloc(32, 3).toString('base64url');
+        // Two tenants never share a variable (spec 2.3); the keys themselves may be equal here.
+        tenants.beta.signingKeysEnv = 'HERODES_BETA_SIGNING_KEYS';
+        env.HERODES_BETA_SIGNING_KEYS = env.HERODES_ACME_SIGNING_KEYS ?? '';
       },
     });
   });
