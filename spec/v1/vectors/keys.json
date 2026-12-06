@@ -1,0 +1,65 @@
+{
+  "_warning": "TEST ONLY. These private keys are public. Never use them outside tests.",
+  "now": 1796558400,
+  "skew": 30,
+  "issuer": "https://age.example.org/t/acme",
+  "app": {
+    "app_id": "shop",
+    "return_uris": [
+      "https://shop.example.com/age/return"
+    ],
+    "kid": "shop-test-1",
+    "private_jwk": {
+      "kty": "EC",
+      "crv": "P-256",
+      "x": "Ovj7mY0FT-Cm5oxx58vVm3GupUu6eJJFfYpvsiYSwCQ",
+      "y": "wXddsIoTKimotRlfd73msFjpCL8wn1gSAKeoY4RY_18",
+      "d": "KpNtNnpd-OAt57iKahFE_bdJQx18dy1E6gLtsEskU80",
+      "kid": "shop-test-1"
+    },
+    "jwks": {
+      "keys": [
+        {
+          "kty": "EC",
+          "crv": "P-256",
+          "x": "Ovj7mY0FT-Cm5oxx58vVm3GupUu6eJJFfYpvsiYSwCQ",
+          "y": "wXddsIoTKimotRlfd73msFjpCL8wn1gSAKeoY4RY_18",
+          "kid": "shop-test-1"
+        }
+      ]
+    }
+  },
+  "service": {
+    "kid": "acme-test-1",
+    "private_jwk": {
+      "kty": "EC",
+      "crv": "P-256",
+      "x": "8V6eyVZFBgRD5ZBVsIvPqxPxuTswj2lf0w43BctpP-E",
+      "y": "6XAcqfptO5UMsvVjML6lgvoZv_IYUVB-VyTeFp3CREw",
+      "d": "9eQJaw215xiSHCDxplYkwi1pm56xws22dx0-IJzcjwM",
+      "kid": "acme-test-1"
+    },
+    "jwks": {
+      "keys": [
+        {
+          "kty": "EC",
+          "crv": "P-256",
+          "x": "8V6eyVZFBgRD5ZBVsIvPqxPxuTswj2lf0w43BctpP-E",
+          "y": "6XAcqfptO5UMsvVjML6lgvoZv_IYUVB-VyTeFp3CREw",
+          "kid": "acme-test-1"
+        }
+      ]
+    }
+  },
+  "stranger": {
+    "kid": "stranger-1",
+    "private_jwk": {
+      "kty": "EC",
+      "crv": "P-256",
+      "x": "nhfbADbdgUb6f1UGB-D0DDu8tVD3yk8xlFOlfg6gd-E",
+      "y": "rba96e58vyMf4iI2px9_jA6xrGwV1_ObaafWWdvry4A",
+      "d": "pPqmz1vhedZIPsEXF-9zIIkOSHNRHfzQP25lyEHc1ig",
+      "kid": "stranger-1"
+    }
+  }
+}

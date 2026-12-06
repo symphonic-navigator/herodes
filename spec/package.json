@@ -1,0 +1,19 @@
+{
+  "name": "@herodes/spec",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Delegated Age Check (DAC) v1: contract, JSON Schemas and test vectors.",
+  "license": "MIT",
+  "scripts": {
+    "generate": "bun run ../scripts/generate-dac-vectors.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "ajv": "8.20.0",
+    "jose": "6.3.0",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,122 @@
+[
+  {
+    "input": "Email:A@B.org",
+    "normalised": "email:a@b.org",
+    "note": "type and address lower-cased"
+  },
+  {
+    "input": "GitHub:583231",
+    "normalised": "github:583231",
+    "note": "provider type lower-cased"
+  },
+  {
+    "input": "account:AbC",
+    "normalised": "account:AbC",
+    "note": "account ids are byte for byte"
+  },
+  {
+    "input": "GitHub:AbC",
+    "normalised": "github:AbC",
+    "note": "provider subjects are byte for byte"
+  },
+  {
+    "input": "  EMAIL:Foo@Example.ORG\t\n",
+    "normalised": "email:foo@example.org",
+    "note": "trim"
+  },
+  {
+    "input": "email:ÄRGER@example.org",
+    "normalised": "email:ärger@example.org",
+    "note": "non-ASCII"
+  },
+  {
+    "input": "email:İnfo@example.org",
+    "normalised": "email:i̇nfo@example.org",
+    "note": "dotted capital I: locale-independent toLowerCase() gives i + U+0307, never a plain i"
+  },
+  {
+    "input": "email:first.last+tag@Example.org",
+    "normalised": "email:first.last+tag@example.org",
+    "note": "no removal of dots or +tags"
+  },
+  {
+    "input": "discord:80351110224678912",
+    "normalised": "discord:80351110224678912",
+    "note": "provider"
+  },
+  {
+    "input": "accounts:x",
+    "normalised": "accounts:x",
+    "note": "a provider may be named accounts"
+  },
+  {
+    "input": "email:",
+    "normalised": null,
+    "note": "email with an empty value"
+  },
+  {
+    "input": "email:   ",
+    "normalised": null,
+    "note": "empty after trimming"
+  },
+  {
+    "input": "account:",
+    "normalised": null,
+    "note": "account with an empty value"
+  },
+  {
+    "input": "github",
+    "normalised": null,
+    "note": "no type separator"
+  },
+  {
+    "input": ":583231",
+    "normalised": null,
+    "note": "empty type"
+  },
+  {
+    "input": "git hub:1",
+    "normalised": null,
+    "note": "type outside [a-z0-9-]"
+  },
+  {
+    "input": "email :a@b.org",
+    "normalised": null,
+    "note": "whitespace inside the type is not trimmed"
+  },
+  {
+    "input": "ärger:1",
+    "normalised": null,
+    "note": "non-ASCII type"
+  },
+  {
+    "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+    "normalised": null,
+    "note": "type longer than 32"
+  },
+  {
+    "input": "account:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "normalised": "account:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "note": "320 bytes, the limit"
+  },
+  {
+    "input": "account:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "normalised": null,
+    "note": "321 bytes"
+  },
+  {
+    "input": " account:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ",
+    "normalised": "account:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "note": "the limit applies after trimming"
+  },
+  {
+    "input": "email:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaİ",
+    "normalised": null,
+    "note": "320 bytes before, 321 after lower-casing (İ is 2 bytes, i + U+0307 is 3): the limit applies after normalisation"
+  },
+  {
+    "input": "email:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaİ",
+    "normalised": "email:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaai̇",
+    "note": "319 bytes before, 320 after lower-casing"
+  }
+]

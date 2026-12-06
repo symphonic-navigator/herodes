@@ -172,7 +172,7 @@ An `account:` subject is answered only for the app that created it: the same acc
   "exp": 1796558700,
   "jti": "kT0w6m3nN0ZgQd5l7d2C7w",
   "req": "Zk2hN1Q0b3p1m8xYq4cT1g",
-  "state": "c5d1f2e7a9b4...",
+  "state": "c5d1f2e7a9b4c3d2e1f0a9b8",
   "result": "confirmed"
 }
 ```

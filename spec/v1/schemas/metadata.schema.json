@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:dac:v1:schema:metadata",
+  "title": "DAC tenant metadata (4.2)",
+  "description": "Served at /.well-known/dac/t/<tenant>.",
+  "type": "object",
+  "properties": {
+    "issuer": {
+      "description": "The tenant's issuer.",
+      "type": "string",
+      "pattern": "^https://"
+    },
+    "dac_versions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1,
+      "uniqueItems": true,
+      "contains": {
+        "const": "1"
+      }
+    },
+    "jwks_uri": {
+      "description": "The tenant's JWKS.",
+      "type": "string",
+      "pattern": "^https://"
+    },
+    "pushed_request_endpoint": {
+      "description": "5.1",
+      "type": "string",
+      "pattern": "^https://"
+    },
+    "start_endpoint": {
+      "description": "5.2",
+      "type": "string",
+      "pattern": "^https://"
+    },
+    "token_endpoint": {
+      "description": "5.4",
+      "type": "string",
+      "pattern": "^https://"
+    },
+    "lookup_endpoint": {
+      "description": "5.5",
+      "type": "string",
+      "pattern": "^https://"
+    },
+    "delete_endpoint": {
+      "description": "5.7",
+      "type": "string",
+      "pattern": "^https://"
+    }
+  },
+  "required": [
+    "issuer",
+    "dac_versions",
+    "jwks_uri",
+    "pushed_request_endpoint",
+    "start_endpoint",
+    "token_endpoint",
+    "lookup_endpoint",
+    "delete_endpoint"
+  ]
+}

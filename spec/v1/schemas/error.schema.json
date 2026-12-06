@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:dac:v1:schema:error",
+  "title": "DAC v1 error body (5.1: 400 invalid_request, 429 slow_down)",
+  "description": "Errors carry no further detail.",
+  "type": "object",
+  "properties": {
+    "error": {
+      "enum": ["invalid_request", "slow_down"]
+    }
+  },
+  "required": ["error"],
+  "additionalProperties": false
+}
