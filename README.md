@@ -4,7 +4,7 @@ Herod ordered the children killed; this service only turns them away. The name i
 
 Herodes is a small self-hosted service that answers one question for any number of apps: **is the person behind this identifier a verified adult?** Apps hand the person to Herodes, Herodes lets them prove their age through a pluggable proof source (EU age verification app, EUDI wallets, Yoti, Didit), keeps only the result, and gives the app a signed `confirmed` or `not_confirmed`. Nothing more.
 
-Status: milestones 0 to 7 of the [plan](docs/plan.md): repository, CI and image; the DAC v1 JSON Schemas and test vectors; the reference client `@herodes/dac-client`; the storage formats v1 (`@herodes/formats`); the core with the whole DAC API (`@herodes/core`): configuration, pushed requests, flows, records, codes, signed answers, lookup and deletion; and the **hosted pages** (React rendered on the server, Tailwind) with email confirmation by code, the blocking page in both variants, method choice, waiting and every exit, tested end to end in Chromium; and **abuse and cost protection**: rate limits (spec 5.1, with the code limit per address across every flow and the deletion page), the mandatory cost cap for paid drivers, paid blocks, daily statistics, the hosted deletion page and the operator CLI. All of it runs with the **mock driver** only (`@herodes/driver-mock`): no real proof source yet. The conformance suite and example app follow in milestone 8, the real drivers in 9 and 10.
+Status: milestones 0 to 7 and 9 of the [plan](docs/plan.md): repository, CI and image; the DAC v1 JSON Schemas and test vectors; the reference client `@herodes/dac-client`; the storage formats v1 (`@herodes/formats`); the core with the whole DAC API (`@herodes/core`): configuration, pushed requests, flows, records, codes, signed answers, lookup and deletion; and the **hosted pages** (React rendered on the server, Tailwind) with email confirmation by code, the blocking page in both variants, method choice, waiting and every exit, tested end to end in Chromium; and **abuse and cost protection**: rate limits (spec 5.1, with the code limit per address across every flow and the deletion page), the mandatory cost cap for paid drivers, paid blocks, daily statistics, the hosted deletion page and the operator CLI; and the first real proof source, the **`eudi` driver** (`@herodes/driver-eudi`): the EU age verification app and EUDI wallets through the official verifier sidecar, same-device and by QR code. The **mock driver** (`@herodes/driver-mock`) serves tests and development. The conformance suite and example app follow in milestone 8, the commercial drivers in 10.
 
 | Document | What it is |
 |---|---|
@@ -15,7 +15,7 @@ Status: milestones 0 to 7 of the [plan](docs/plan.md): repository, CI and image;
 | [spec/dac-v1.md](spec/dac-v1.md) | Delegated Age Check v1, the app contract (MIT) |
 | [spec/v1/](spec/v1/README.md) | DAC v1 JSON Schemas and test vectors (MIT) |
 | [packages/dac-client/](packages/dac-client/README.md) | Reference client for apps (MIT) |
-| [config/herodes.example.yaml](config/herodes.example.yaml) | Example configuration (mock driver only) |
+| [config/herodes.example.yaml](config/herodes.example.yaml) | Example configuration (mock driver; `eudi` commented) |
 | [docs/copy.md](docs/copy.md) | Text of the blocking and hosted pages |
 | [docs/reviews/2026-12-06-blue-team.md](docs/reviews/2026-12-06-blue-team.md) | Blue-team review of the brief |
 
@@ -69,6 +69,20 @@ COMPOSE_FILE=compose.yaml:compose.build.yaml docker compose up --build   # build
 The configuration file is `HERODES_CONFIG` (default `/config/herodes.yaml`, format in [docs/spec.md](docs/spec.md) 8.1); MongoDB and Redis come from `HERODES_MONGO_URL` and `HERODES_REDIS_URL`; every secret comes from the environment variables the file names, including each tenant's SMTP URL for the code mails (`smtp.urlEnv`, `smtp://` or `smtps://` with credentials). The mock driver confirms anyone, so it exists only with `HERODES_ENABLE_MOCK_DRIVER=true`.
 
 **Behind a reverse proxy, set `HERODES_TRUST_PROXY=true`**, so rate limits count the client address from `X-Forwarded-For` (its right-most entry, the one the proxy adds); without it every request counts as the proxy's address. Never set it when the server is reachable without the proxy, and put exactly one proxy in front (behind a CDN as well, all clients would share one counter). Limits count per process: a restart empties them, so run one instance. Rate limits default to the table in spec 5.1 and can be changed under `rateLimits` in the configuration. Every driver with paid methods needs a `costCap` (`perDay`, `perMonth`), or the server refuses to start; at the cap, paid methods disappear for everyone until the UTC day or month ends. People delete their own record at `/t/<tenant>/delete`.
+
+### The `eudi` driver (spec 6.4)
+
+`eudi:av-app` (the EU age verification app) and `eudi:wallet` (an EUDI wallet's PID) ask for `age_over_18` and nothing else, through the official verifier backend [`av-srv-verifier-endpoint`](https://github.com/eu-digital-identity-wallet/av-srv-verifier-endpoint) running as a sidecar on the stack's internal network (pinned by digest; spike 1A in [docs/findings/eu-verifier-zkp.md](docs/findings/eu-verifier-zkp.md)). Both methods are `verified`, EU-certified and free; v0.1.0 has no zero-knowledge route (spec 14), so both declare `zkp: false` and a `zkpOnly` profile cannot name them. `av-app` counts as double-blind, `wallet` does not (spike 1D).
+
+```yaml
+drivers:
+  eudi:
+    verifierUrl: http://verifier:8080   # the sidecar's internal API; never expose it
+    linkScheme: { wallet: openid4vp }   # optional, per method; default openid4vp
+    pollMs: 2000                        # optional, 100 to 10000
+```
+
+The wallet page shows a QR code first on a desktop and "Open wallet" first on a phone, the other always below. Each attempt opens two sidecar transactions: the QR code's, which Herodes polls, and the same-device one, which the wallet answers by returning to `/t/<tenant>/drivers/eudi/return` and which Herodes reads only with the sidecar's `response_code` and only in the browser that pressed "Open wallet" (a cookie set on the way out, S4). Issuer trust is the sidecar's job: Herodes never sends an `issuer_chain` (the sidecar would trust that instead of its trust sources) and treats any answer from a sidecar in always-accept mode as `failed`. The sidecar needs these settings (`SIDECAR_SETTINGS` in [packages/driver-eudi/src/trust.ts](packages/driver-eudi/src/trust.ts)): `VERIFIER_ALWAYSACCEPTWALLETRESPONSE=false`, `VERIFIER_RESPONSE_MODE=DirectPost`, `VERIFIER_MDOC_REDIRECTURICLIENTIDINDEVICEAUTHHANDOVER=true`, `VERIFIER_MAXAGE=PT30M`, `VERIFIER_PRESENTATIONS_CLEANUP_MAXAGE=PT30M`, `LOGGING_LEVEL_ROOT=ERROR`, plus its public URL, access certificate and trust validator (`VERIFIER_TRUSTVALIDATOR_SERVICEURL`, pointed at the EU AV trusted list): **without a trust validator the sidecar trusts every issuer.** The Komodo stack of milestone 11 wires this up. Open attempts live in the server's memory, like rate limits: run one instance. CI tests against a recorded mock of the sidecar; the manual workflow `conformance-eudi.yml` checks the recording against the real image.
 
 Verify an image signature:
 

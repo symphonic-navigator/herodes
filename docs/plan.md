@@ -455,6 +455,8 @@ Mock methods: `mock:pass`, `mock:fail` (not adult), `mock:error` (failed), `mock
 
 ## Milestone 9 — `eudi` driver (after spike 1A and Chris's answer)
 
+> Done in milestone 9, with these departures from the tasks below: `createPresentation` takes `{ method, nonce, scheme, redirectTemplate? }` and returns one transaction (`{ transactionId, link }`); the driver opens two per attempt, because the sidecar fixes per transaction whether its result is polled (cross-device) or read with `response_code` (same-device). `zkpOnly` has no ZKP query: v0.1.0 ships without ZKP (spec 14), so both methods are `zkp: false` and the driver refuses a ZKP flow; `zkp` is not a configuration switch. Trust is the sidecar's (spec 6.4): `trust.ts` holds the always-accept check and the sidecar settings, and the configuration names no trusted list. Same-device is bound to the starting browser by a cookie set on `/open`. The e2e test is `e2e/tests/wallet.test.ts`; `conformance-eudi.yml` checks transactions and answer shapes against the real image (no wallet takes part). The cloud build environment cannot pull GHCR blobs, so the manual workflow has not run yet.
+
 ### Task 9.1: Verifier client and recorded mock
 
 **Files:** `packages/driver-eudi/src/{verifier,dcql}.ts`, `packages/driver-eudi/tests/fixtures/*.json` (from spike 1A), `packages/driver-eudi/tests/verifier-mock.ts`.
@@ -488,6 +490,8 @@ Mock methods: `mock:pass`, `mock:fail` (not adult), `mock:error` (failed), `mock
 ## Milestone 11 — Stack, documentation, review, first release
 
 ### Task 11.1: Komodo stack
+
+> Note from milestone 9: the `verifier` service needs `SIDECAR_SETTINGS` from `packages/driver-eudi/src/trust.ts`, its public URL routed by Traefik (the wallet fetches `request_uri` and posts its response there; only `/wallet/*` public, never `/ui/*`), an access certificate, and a trust validator (`eudi-srv-trust-validator`, configured with the EU AV trusted list) at `VERIFIER_TRUSTVALIDATOR_SERVICEURL`: without one the sidecar trusts every issuer, so the stack must not start the verifier without it.
 
 **Files:** `deploy/komodo/compose.yaml`, `deploy/komodo/compose.wildcard.yaml`, `.env.example`.
 

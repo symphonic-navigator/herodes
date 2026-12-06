@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Manual: runs the eudi driver's verifier client against the real verifier
+# sidecar image, pinned by digest (spike 1A, docs/findings/eu-verifier-zkp.md).
+# CI uses the recorded mock; this job checks that the recording still matches
+# the image. No wallet takes part, so it checks transactions, shapes and the
+# pending, unknown and response-code answers, not a full presentation.
+name: Conformance (eudi sidecar)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sidecar:
+    name: Verifier client against the sidecar
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      verifier:
+        # av-srv-verifier-endpoint v0.0.1; move the digest only together with a new recording.
+        image: ghcr.io/eu-digital-identity-wallet/av-srv-verifier-endpoint@sha256:889652f9aeb4df65b1301ee04f0c6d65a38ec2c93abd03988171acfaea6a67ac
+        ports: ["8080:8080"]
+        env:
+          VERIFIER_PUBLICURL: http://127.0.0.1:8080
+          VERIFIER_ALWAYSACCEPTWALLETRESPONSE: "false"
+          VERIFIER_RESPONSE_MODE: DirectPost
+          VERIFIER_MDOC_REDIRECTURICLIENTIDINDEVICEAUTHHANDOVER: "true"
+          VERIFIER_MAXAGE: PT30M
+          VERIFIER_PRESENTATIONS_CLEANUP_MAXAGE: PT30M
+          LOGGING_LEVEL_ROOT: ERROR
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.14.0
+          cache: pnpm
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Wait for the sidecar
+        run: |
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/ui/presentations/none || true)
+            if [ "$code" = "404" ] || [ "$code" = "400" ]; then exit 0; fi
+            sleep 3
+          done
+          echo "sidecar did not start"; exit 1
+      - name: Run the checks
+        env:
+          EUDI_VERIFIER_URL: http://127.0.0.1:8080
+        run: bun packages/driver-eudi/tests/sidecar-conformance.ts

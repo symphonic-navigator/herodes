@@ -1,0 +1,4 @@
+{
+  "_source": "Shape of GET /ui/presentations/{transaction_id} (200) of av-srv-verifier-endpoint (WalletResponseTO): vp_token keyed by the DCQL credential id, each a base64url ISO 18013-5 DeviceResponse; `error` instead for a wallet error; `trust_info` only in always-accept mode. 400 while not submitted or on a response_code mismatch, 404 for an unknown transaction.",
+  "vp_token": { "age": ["<DeviceResponse>"] }
+}

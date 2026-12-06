@@ -11,12 +11,14 @@ import { holdUntil } from '../floor.js';
 import { formField, json, notFound } from '../http.js';
 import { clientAddress, limitApi, limitBrowser } from '../limits.js';
 import { pageHeaders, pageStatus, renderPage } from '../pages/render.js';
+import { isPhone } from '../pages/wallet.js';
 
 export async function respond(
   core: Core,
   view: FlowView,
   startedAt: number,
   cookie = FLOW_COOKIE,
+  headers: Headers | null = null,
 ): Promise<Response> {
   if (view.kind === 'redirect') {
     const headers = new Headers({
@@ -31,10 +33,16 @@ export async function respond(
   if (view.page === 'busy') {
     await holdUntil(startedAt, core.config.timing.lookupFloorMs, core.config.timing.lookupJitterMs);
   }
-  const headers = new Headers(pageHeaders(core.config.publicUrl, view.ctx.returnOrigin));
-  if (view.setCookie) headers.append('set-cookie', setFlowCookie(view.setCookie, cookie));
-  else if (view.clearCookie) headers.append('set-cookie', clearFlowCookie(cookie));
-  return new Response(renderPage(view), { status: pageStatus(view.page), headers });
+  const out = new Headers(pageHeaders(core.config.publicUrl, view.ctx.returnOrigin));
+  if (view.setCookie) out.append('set-cookie', setFlowCookie(view.setCookie, cookie));
+  else if (view.clearCookie) out.append('set-cookie', clearFlowCookie(cookie));
+  const phone = isPhone({
+    userAgent: headers?.get('user-agent'),
+    mobileHint: headers?.get('sec-ch-ua-mobile'),
+  });
+  // The page differs by device only on the wallet page; caches must not mix them up.
+  if (view.page === 'wallet') out.set('vary', 'User-Agent, Sec-CH-UA-Mobile');
+  return new Response(renderPage(view, { phone }), { status: pageStatus(view.page), headers: out });
 }
 
 /**
@@ -67,7 +75,7 @@ export function registerFlowRoutes(app: Hono, core: Core, trustProxy: boolean): 
       const limited = await limitBrowser(core, tenant, client, kinds);
       if (limited) return limited;
       const view = await fn(tenant, c, readFlowCookie(c.req.header('cookie')), client);
-      return respond(core, view, startedAt);
+      return respond(core, view, startedAt, FLOW_COOKIE, c.req.raw.headers);
     };
 
   app.get(

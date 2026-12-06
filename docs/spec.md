@@ -273,13 +273,13 @@ ctx.report(reference: string, outcome: 'adult' | 'not_adult' | 'failed'): Promis
 
 ### 6.4 EU driver (`eudi`)
 
-- Talks to the **EUDI verifier backend** (the open-source Kotlin service of the EU age verification blueprint, `eudi-srv-web-verifier-endpoint-23220-4-kt` or its AV fork) as a sidecar on the stack's internal network: `POST /ui/presentations` with a DCQL query and nonce, `GET /ui/presentations/{transaction}` with `response_code` for the result.
+- Talks to the **EUDI verifier backend** (the open-source Kotlin service of the EU age verification blueprint; `av-srv-verifier-endpoint`, pinned by digest, spike 1A) as a sidecar on the stack's internal network: `POST /ui/presentations` with a DCQL query and nonce, `GET /ui/presentations/{transaction}` with `response_code` for the result. Each attempt opens two transactions, because the sidecar fixes per transaction how its result is read: a cross-device one (no redirect, polled by the driver) and a same-device one (with `wallet_response_redirect_uri_template`, read only with its `response_code`). Built in milestone 9.
 - Requests only `age_over_18` from the proof-of-age attestation `eu.europa.ec.av.1` (method `av-app`) or from the PID of a scheme-conforming wallet (method `wallet`). Nothing else is requested, so nothing else can be returned.
-- Same-device: deep link with `response_code` bound to the starting browser (S4). Cross-device: QR plus status polling from the page. Both offered.
-- Checks nonce and audience on every presentation (S4); issuer certificates against the **EU AV trusted list** (the verifier's trust sources point at the LOTL; trusted list in configuration).
+- Same-device: deep link with `response_code` bound to the starting browser (S4): "Open wallet" goes through the driver's `/open`, which sets a binding cookie before handing over to the wallet app; `/return` reads the result only with the sidecar's `response_code` and only with that cookie. A wallet that returns into another browser completes nothing there; the starting page keeps waiting, and the QR code still works. Cross-device: QR plus status polling from the page. Both offered; a phone sees the deep link first, a desktop the QR code.
+- Checks nonce and audience on every presentation (S4): the sidecar verifies the device signature over the session transcript, which binds the nonce and the client id, and refuses a presentation that fails, so it never becomes readable. Issuer certificates against the **EU AV trusted list**: the sidecar's trust validator (`VERIFIER_TRUSTVALIDATOR_SERVICEURL`), configured in the stack (milestone 11). Herodes never sends a per-transaction `issuer_chain` (the sidecar would trust it instead of its sources) and treats an answer from a sidecar in always-accept mode (one carrying `trust_info`) as `failed`. The driver then reads `age_over_18` from the one ISO 18013-5 DeviceResponse it asked for (exactly one document of the requested docType, exactly one boolean element) and drops the rest in memory.
 - **Zero-knowledge proofs (K2).** The blueprint has selected the Longfellow scheme (ECDSA anonymous credentials, mdoc) and the wallets ship it; the developer guide lists "DC API + ZKP" as the preferred verifier path. The reference verifier backend's ZKP support is not documented yet. The driver accepts ZKP presentations as soon as the sidecar verifies them; the build spike checks the state and Chris decides before release whether the `eu` example sets `zkpOnly` (section 10: the KIDS Act proposal makes ZKP mandatory for every age assurance measure).
-- Client identification and access certificates come from configuration, so going live is a configuration change (brief 7).
-- Methods: `av-app` and `wallet`, both `verified`, `euCertified`, free; `zkp` when the presentation is a ZKP presentation.
+- Client identification and access certificates are the sidecar's configuration, so going live is a configuration change (brief 7). Herodes's own `eudi` configuration names only the sidecar's internal URL, optionally the wallet link scheme per method (default `openid4vp`) and the poll interval.
+- Methods: `av-app` and `wallet`, both `verified`, `euCertified`, free; `zkp: false` at v0.1.0 (section 14), so a `zkpOnly` profile cannot name them and the driver refuses a flow that requires ZKP. `av-app` is `doubleBlind`; `wallet` is not claimed, as it depends on the national wallet (spike 1D).
 
 ### 6.5 Commercial drivers (`yoti`, `didit`)
 
@@ -330,7 +330,7 @@ tenants:
     inactivityDays: 730           # section 4.3
     paidBlockDays: null           # off by default (brief 3.4)
     drivers:
-      eudi: { verifierUrl: http://verifier:8080, trustedListUrl: "...", clientCertEnv: HERODES_ACME_EUDI_CERT }
+      eudi: { verifierUrl: http://verifier:8080 }   # trust list and access certificate: the sidecar's configuration (6.4)
       yoti: { sdkIdEnv: HERODES_ACME_YOTI_SDK_ID, keyEnv: HERODES_ACME_YOTI_KEY, costCap: { perDay: 20, perMonth: 300 } }
     apps:
       shop:
