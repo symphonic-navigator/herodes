@@ -96,7 +96,9 @@ Tested by the conformance suite with `driver-mock` producing each end.
 - Redis holds the flow under `HMAC(flow secret)` as ciphertext encrypted with a key derived from the flow secret (HKDF, XChaCha20-Poly1305). So Redis alone, or a memory dump of Redis, does not reveal which address is in which flow. Lifetime 30 minutes from start, 15 minutes idle.
 - Driver references (provider session ids) map to the flow through a separate Redis entry `HMAC(driver, reference) → flow handle`, so a webhook without the cookie can deposit its outcome. The deposited outcome holds only `adult | not_adult | failed`; it joins the flow when the browser polls or returns.
 - Format v1 (`packages/formats/src/flow.ts`): flow handle = base64url `HMAC-SHA-256(flow_secret, "herodes/v1/flow-handle")`; sealed state = `0x01` ‖ nonce (24) ‖ XChaCha20-Poly1305(`HKDF-SHA-256(flow_secret, no salt, "herodes/v1/flow")`, nonce, JSON right-padded with `0x00` to a fixed 4096 bytes, aad `"herodes/v1/flow" 0x00 tenant`): every stored flow has the same length (4137 bytes), so none gives away the length of the address, and a blob copied under another tenant's prefix does not open. State over 4096 bytes fails the write; every field is capped (the configuration caps return URIs at 512 characters). Reference handle = base64url `HMAC-SHA-256(key, "herodes/v1/reference" 0x00 driver 0x00 reference)` with a 32-byte key. Vectors: `packages/formats/vectors/v1/flow.json`.
-- Flow state holds: tenant, app, request `jti`, `state`, `return_uri`, profile, blocking variant, the identifier once known, step, chosen method, driver reference. Never evidence.
+- Flow state holds: tenant, app, request `jti`, `state`, `return_uri`, profile, blocking variant, the identifier once known, step, chosen method, driver reference, and the derived `lookup_id` and `content_key` once the identifier is authenticated (so the outcome can be stored without a second Argon2id run; they open exactly what the identifier in the same state would). Never evidence.
+- Pushed requests and codes are stored the same way: the 32 random bytes behind the `request_uri` (`urn:dac:request:` + 43 characters of base64url) or the code name and seal their Redis entry with the flow sealing above, so Redis shows no subject, `state`, `return_uri` or answer. The replay cache keys (`jti`) and reference handles use a 32-byte key `HMAC-SHA-256(tenant_secret, "herodes/v1/redis-key")`, so they survive a restart and differ per tenant. Every Redis key of a tenant starts with `h:<tenant>:`.
+- A flow is idle-limited to 15 minutes and lives at most 30; its Redis entry stays 30 minutes longer, so a timed-out flow still shows a page whose "Back to {product}" ends it `not_confirmed` with a code (DAC 6).
 
 ## 4. Records and cryptography
 
@@ -148,7 +150,7 @@ MongoDB collection `records_<tenant>`, one document shape for both outcomes:
 
 ### 4.4 Answers
 
-ES256 JWS per DAC 5.6, signed with the tenant's active key. Signing keys come from the environment as JWK private keys with `kid` and state `next | active | retired` (S5); the JWKS publishes `next` and `active` and keeps `retired` keys for 10 minutes after they stop signing.
+ES256 JWS per DAC 5.6, signed with the tenant's active key. The `jti` is always 22 characters, and a `confirmed` payload carries four spaces of JSON whitespace before its closing brace, so both results to the same request have the same length (3.2); the claims are unchanged. Signing keys come from the environment as JWK private keys with `kid` and state `next | active | retired` (S5); the JWKS publishes `next` and `active` and keeps `retired` keys for 10 minutes after they stop signing.
 
 ### 4.5 Secret rotation
 
@@ -211,11 +213,12 @@ A method is `<driver>:<method>`, e.g. `eudi:av-app`, `eudi:wallet`, `yoti:digita
 | `paid` | needs a cost cap |
 | `euCertified` | relies on a proof-of-age attestation certified under the EU Age Verification Scheme, with the issuer checked against the EU AV trusted list |
 | `zkp` | the presentation is a zero-knowledge proof (KIDS Act proposal Art. 28(3), section 10) |
+| `doubleBlind` | neither the site learns who, nor the proof provider which site (spike 1D; France, Italy) |
 | `label`, `hint` | copy for the method choice |
 
 ### 6.2 Profiles (K1)
 
-A profile is an ordered list of methods; the order is the display order. Profiles may set `euCertifiedOnly: true`: the loader then refuses (fail closed) any method that is not `euCertified`, and any `declared` or `estimated` method. Profiles may also set `zkpOnly: true`: the loader refuses any method that is not `zkp`, and the `eudi` driver then requests only ZKP presentations, so a wallet without ZKP support cannot complete the check.
+A profile is an ordered list of methods; the order is the display order. Profiles may set `euCertifiedOnly: true`: the loader then refuses (fail closed) any method that is not `euCertified`, and any `declared` or `estimated` method. Profiles may also set `zkpOnly: true`: the loader refuses any method that is not `zkp`, and the `eudi` driver then requests only ZKP presentations, so a wallet without ZKP support cannot complete the check. Profiles may set `doubleBlindOnly: true` the same way: the loader refuses any method that is not `doubleBlind`, and drivers that can (Yoti's `double_blind` session option) are told so when they start (spike 1D).
 
 A profile may also have a **`fallback`** list: methods shown below the main ones under "Other ways to confirm your age". The switches apply to `methods` only; `fallback` is the operator's explicit choice of what to offer people who cannot use the main methods. Herodes cannot know who has a wallet or the EU app, so the person chooses.
 
@@ -321,6 +324,7 @@ tenants:
       shop:
         product: Acme Shop
         maliciousCompliance: true
+        rememberConfirmations: true   # false: no confirmation is stored or used for this app (spike 1D)
         keys: [{ kid: shop-2026-12, jwk: { kty: EC, crv: P-256, x: "...", y: "..." } }]
         returnUris: [https://shop.acme.example/age/return]
         defaultProfile: eu
@@ -417,3 +421,16 @@ Made in this spec, for Chris's review in the PR:
 
 - `complaintContact` as a required tenant setting for K3 (7.3).
 - Cost counters and statistics in MongoDB, `herodes stats` instead of a metrics endpoint (5.4, 5.6).
+
+Added in milestone 5, proposed by spike 1D (`docs/findings/double-blind-kids-act.md`), **for Chris to keep or veto**:
+
+- A `doubleBlind` method field and a `doubleBlindOnly` profile switch (6.1, 6.2), for porn services in France (Arcom) and Italy (AGCOM 96/25), which require a double-blind option. Price: one more switch; no profile uses it unless the operator sets it.
+- A per-app `rememberConfirmations: false` (8.1): the app neither stores confirmations nor uses any, so the person verifies every time and a lookup is always `not_confirmed`; blocks still apply. For the conservative reading of AGCOM's "no recognition of a returning user" rule. Default `true`, as specified.
+
+Made in milestone 5, small and reversible:
+
+- The configuration also takes `timing` (latency floors, defaults 150 + 50 ms for the token endpoint and 250 + 50 ms for lookup and delete) and `derivation` (`concurrency` 2, `queue` 16); `smtp` is optional until email confirmation exists (milestone 6). A plain-http `publicUrl` is accepted only on `127.0.0.1` or `localhost`, for development.
+- Hosted pages of a running flow are plain server-rendered HTML in milestone 5; milestone 6 replaces them with the React pages. A flow without a vouched `subject` stops at the identifier step with "Back to {product}" until milestone 6 brings email confirmation.
+- The busy answer of the API is `503 {"error":"temporarily_unavailable"}`.
+- The mock driver confirms anyone, so the server registers it only with `HERODES_ENABLE_MOCK_DRIVER=true`; without it, a configuration naming `mock` is refused at start.
+- Flow writes replace the stored flow only while it exists, and finishing deletes it first: a request that loaded the flow before another finished it cannot bring it back, so a flow issues exactly one code. An outcome carries the reference handle of its attempt, and only the attempt the flow waits for is applied.

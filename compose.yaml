@@ -1,24 +1,53 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
-# Runs the published image on this machine.
-#   cp .env.example .env
+# Runs the published image on this machine with MongoDB, Redis and the example
+# configuration (mock driver only, no real age checks).
+#   cp .env.example .env    and fill in the two HERODES_DEMO_* values
 #   docker compose up -d
-#   curl http://127.0.0.1:8080/api/version
-# MongoDB, Redis, the configuration file and the Komodo stack (deploy/komodo/)
-# join in later milestones.
+#   curl http://127.0.0.1:8080/.well-known/dac/t/demo
+# The production stack is deploy/komodo/ (milestone 11).
 
 services:
   herodes:
     image: ${HERODES_IMAGE:-ghcr.io/symphonic-navigator/herodes:latest}
     restart: unless-stopped
+    depends_on: [mongo, redis]
     ports:
       - "127.0.0.1:${HERODES_PORT:-8080}:8080"
+    environment:
+      HERODES_CONFIG: /config/herodes.yaml
+      HERODES_MONGO_URL: mongodb://mongo:27017/herodes
+      HERODES_REDIS_URL: redis://redis:6379
+      # The example configuration uses only the mock driver, which confirms anyone.
+      HERODES_ENABLE_MOCK_DRIVER: "true"
+      HERODES_DEMO_SECRET: ${HERODES_DEMO_SECRET:?set HERODES_DEMO_SECRET in .env}
+      HERODES_DEMO_SIGNING_KEYS: ${HERODES_DEMO_SIGNING_KEYS:?set HERODES_DEMO_SIGNING_KEYS in .env}
+    volumes:
+      - ${HERODES_CONFIG_FILE:-./config/herodes.example.yaml}:/config/herodes.yaml:ro
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    mem_limit: ${HERODES_MEM_LIMIT:-256m}
+    mem_limit: ${HERODES_MEM_LIMIT:-512m}
     # Herodes prints only static lines (start-up, error classes); keep them small.
     logging:
       driver: json-file
       options: { max-size: 1m, max-file: "2" }
+
+  # mongo:8
+  mongo:
+    image: mongo@sha256:a387ca714af4a646dc05ae2006998315875726f93be45fe83be5f7076b636afa
+    restart: unless-stopped
+    command: ["--slowms", "600000"]
+    volumes: [mongo-data:/data/db]
+    logging: { driver: none }
+
+  # redis:8-alpine; nothing short-lived reaches a disk (spec 2.1).
+  redis:
+    image: redis@sha256:87c61606a75b9881ae72965b6c1e3a6d676294877cad108035812c34b06b7434
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    logging: { driver: none }
+
+volumes:
+  mongo-data:

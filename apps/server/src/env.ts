@@ -36,3 +36,20 @@ export function readVersion(env: Env = process.env, file = '/app/VERSION'): stri
   }
   return '0.0.0-dev';
 }
+
+/** The configuration file: `HERODES_CONFIG`, default `/config/herodes.yaml` (spec 8.1). */
+export function readConfigText(env: Env = process.env): string {
+  const path = env.HERODES_CONFIG?.trim() || '/config/herodes.yaml';
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    throw new ConfigError('the configuration file (HERODES_CONFIG) cannot be read');
+  }
+}
+
+/** A required connection URL; the message names the variable, never the value. */
+export function readUrl(env: Env, name: 'HERODES_MONGO_URL' | 'HERODES_REDIS_URL'): string {
+  const v = env[name]?.trim();
+  if (!v) throw new ConfigError(`${name} must be set`);
+  return v;
+}

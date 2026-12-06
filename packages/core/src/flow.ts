@@ -1,0 +1,618 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// The browser flow, spec 3.1 to 3.3. Framework-free: every operation takes a
+// tenant and the flow secret from the cookie and returns a view (a page to
+// render or a redirect). Flow state lives in Redis sealed under the flow
+// secret; driver outcomes are deposited apart from it and join the flow when
+// the browser returns or reloads (spec 3.3).
+//
+// Every end goes through `finish`: one code, one 303 to `return_uri?code=`
+// (M1). `confirmed` redirects at once; every `not_confirmed` end first shows a
+// page and returns only when the person follows its "Back to {product}".
+
+import {
+  type DerivedKeys,
+  flowHandle,
+  needsRefresh,
+  type RecordContent,
+  recordExpiry,
+  referenceHandle,
+  sealRecord,
+  toBase64Url,
+} from '@herodes/formats';
+import type { Redis } from 'ioredis';
+import { type DacResult, signAnswer } from './answers.js';
+import { type Clock, seconds } from './clock.js';
+import { issueCode } from './codes.js';
+import type { FlowHandle, MethodDescriptor } from './driver-api.js';
+import { Busy } from './errors.js';
+import { type BlockingVariant, consumeRequest } from './par.js';
+import { getSealed, newSecret, putSealed, sealedKey, secretFrom } from './sealed.js';
+import { readRecord, type SubjectKeys } from './subject.js';
+import type { AppRuntime, Tenant } from './tenant.js';
+
+/** Absolute lifetime of a flow and its idle limit (spec 3.3). */
+export const FLOW_LIFETIME_SECONDS = 30 * 60;
+export const FLOW_IDLE_SECONDS = 15 * 60;
+/** A timed-out flow stays readable this much longer, so its page can still send the person back (DAC 6). */
+export const FLOW_GRACE_SECONDS = 30 * 60;
+/** Free methods stay blocked this long after `not_adult` (spec 5.3). */
+export const BLOCK_SECONDS = 24 * 60 * 60;
+const DAY = 86_400;
+
+export type Step =
+  | 'blocking'
+  | 'identifier'
+  | 'methods'
+  | 'blocked'
+  | 'handover'
+  | 'failed'
+  | 'not_adult'
+  | 'no_method';
+
+/** Flow state (spec 3.3). Holds no evidence. */
+export interface FlowState {
+  v: 1;
+  app: string;
+  jti: string;
+  state: string;
+  returnUri: string;
+  profile: string;
+  variant: BlockingVariant;
+  subject?: string;
+  confirmEmail?: string;
+  step: Step;
+  method?: string;
+  ref?: string;
+  /** Derived keys once the identifier is authenticated, base64url (spec 4.2). */
+  lid?: string;
+  ck?: string;
+  /** Paid methods blocked until (spec 5.3), from the record. */
+  pu?: number;
+  started: number;
+  touched: number;
+}
+
+export type PageName =
+  | 'blocking'
+  | 'identifier'
+  | 'methods'
+  | 'not_confirmed'
+  | 'no_method'
+  | 'busy'
+  | 'waiting'
+  | 'failed'
+  | 'timeout'
+  | 'invalid_link';
+
+export interface MethodChoice {
+  id: string;
+  label: string;
+  hint: string;
+}
+
+/** Everything a page may show. No identifier, state or code. */
+export interface PageContext {
+  tenant: string;
+  operator: string;
+  regulation: string;
+  complaintContact: string;
+  feedbackUrl: string | null;
+  product: string | null;
+  variant: BlockingVariant;
+}
+
+export type FlowView =
+  | {
+      kind: 'page';
+      page: PageName;
+      ctx: PageContext;
+      methods?: MethodChoice[];
+      fallback?: MethodChoice[];
+      method?: MethodChoice;
+      /** Set a fresh flow cookie with this value. */
+      setCookie?: string;
+      clearCookie?: boolean;
+    }
+  | { kind: 'redirect'; location: string; clearCookie?: boolean };
+
+export interface FlowDeps {
+  redis: Redis;
+  clock: Clock;
+  derive(tenant: Tenant, app: string, subject: string): Promise<SubjectKeys>;
+}
+
+/** The flow ended (or vanished) while this request was working on it. */
+class FlowGone extends Error {
+  override name = 'FlowGone';
+}
+
+function isLoopbackHttp(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'http:' && (u.hostname === '127.0.0.1' || u.hostname === 'localhost');
+  } catch {
+    return false;
+  }
+}
+
+interface Loaded {
+  secret: Uint8Array;
+  flow: FlowState;
+  app: AppRuntime;
+}
+
+function context(tenant: Tenant, app: AppRuntime | null, variant: BlockingVariant): PageContext {
+  const c = tenant.config;
+  return {
+    tenant: tenant.id,
+    operator: c.operator,
+    regulation: c.regulation,
+    complaintContact: c.complaintContact,
+    feedbackUrl: c.feedbackUrl,
+    product: app?.config.product ?? null,
+    variant,
+  };
+}
+
+function choice(tenant: Tenant, id: string): MethodChoice {
+  const m = tenant.methods.get(id) as MethodDescriptor;
+  return { id, label: m.label, hint: m.hint };
+}
+
+function returnWithCode(returnUri: string, code: string): string {
+  return `${returnUri}${returnUri.includes('?') ? '&' : '?'}code=${code}`;
+}
+
+export class FlowEngine {
+  constructor(private readonly deps: FlowDeps) {}
+
+  private now(): number {
+    return seconds(this.deps.clock);
+  }
+
+  private invalid(tenant: Tenant): FlowView {
+    return {
+      kind: 'page',
+      page: 'invalid_link',
+      ctx: context(tenant, null, 'restricted'),
+      clearCookie: true,
+    };
+  }
+
+  private page(tenant: Tenant, l: Loaded, page: PageName, extra: Partial<FlowView> = {}): FlowView {
+    return {
+      kind: 'page',
+      page,
+      ctx: context(tenant, l.app, l.flow.variant),
+      ...extra,
+    } as FlowView;
+  }
+
+  private outcomeKey(tenant: Tenant, secret: Uint8Array): string {
+    return `${tenant.prefix}out:${flowHandle(secret)}`;
+  }
+
+  private referenceKey(tenant: Tenant, driver: string, reference: string): string {
+    return `${tenant.prefix}ref:${referenceHandle(tenant.redisKey, driver, reference)}`;
+  }
+
+  /**
+   * Writes the flow back, but only while it still exists: a request that loaded
+   * the flow before another one finished it must not bring it back, or the
+   * flow could issue a second code. Throws FlowGone when the flow has ended.
+   */
+  private async save(tenant: Tenant, l: Loaded, create = false): Promise<void> {
+    l.flow.touched = this.now();
+    const ttl = l.flow.started + FLOW_LIFETIME_SECONDS + FLOW_GRACE_SECONDS - this.now();
+    const ok = await putSealed(
+      this.deps.redis,
+      tenant,
+      'flow',
+      l.secret,
+      l.flow,
+      ttl * 1000,
+      create ? 'NX' : 'XX',
+    );
+    if (!ok) throw new FlowGone();
+  }
+
+  /** Runs one browser operation; a flow that ended under it shows the expired-link page. */
+  private async guard(tenant: Tenant, op: () => Promise<FlowView>): Promise<FlowView> {
+    try {
+      return await op();
+    } catch (e) {
+      if (e instanceof FlowGone) return this.invalid(tenant);
+      throw e;
+    }
+  }
+
+  private async load(tenant: Tenant, cookie: string | null): Promise<Loaded | null> {
+    if (!cookie) return null;
+    const secret = secretFrom(cookie);
+    if (!secret) return null;
+    const flow = await getSealed<FlowState>(this.deps.redis, tenant, 'flow', secret);
+    if (flow?.v !== 1) return null;
+    const app = tenant.apps.get(flow.app);
+    if (!app) return null;
+    return { secret, flow, app };
+  }
+
+  private timedOut(flow: FlowState): boolean {
+    const now = this.now();
+    return now >= flow.started + FLOW_LIFETIME_SECONDS || now >= flow.touched + FLOW_IDLE_SECONDS;
+  }
+
+  /** `start` (DAC 5.2): consumes the request_uri and shows the blocking page. */
+  async start(tenant: Tenant, requestUri: string): Promise<FlowView> {
+    const req = await consumeRequest(this.deps.redis, tenant, requestUri, this.now());
+    const app = req ? tenant.apps.get(req.app) : undefined;
+    if (!req || !app) return this.invalid(tenant);
+    const { secret, text } = newSecret();
+    const now = this.now();
+    const flow: FlowState = {
+      v: 1,
+      app: req.app,
+      jti: req.jti,
+      state: req.state,
+      returnUri: req.returnUri,
+      profile: req.profile,
+      variant: req.variant,
+      ...(req.subject !== undefined ? { subject: req.subject } : {}),
+      ...(req.confirmEmail !== undefined ? { confirmEmail: req.confirmEmail } : {}),
+      step: 'blocking',
+      started: now,
+      touched: now,
+    };
+    const l = { secret, flow, app };
+    await this.save(tenant, l, true);
+    return this.page(tenant, l, 'blocking', { setCookie: text });
+  }
+
+  /** The page of the current step. During a hand-over, this is where a deposited outcome joins the flow. */
+  async show(tenant: Tenant, cookie: string | null): Promise<FlowView> {
+    return this.guard(tenant, async () => {
+      const l = await this.load(tenant, cookie);
+      if (!l) return this.invalid(tenant);
+      if (this.timedOut(l.flow)) return this.page(tenant, l, 'timeout');
+      return this.render(tenant, l);
+    });
+  }
+
+  private async render(tenant: Tenant, l: Loaded): Promise<FlowView> {
+    switch (l.flow.step) {
+      case 'blocking':
+        return this.page(tenant, l, 'blocking');
+      case 'identifier':
+        return this.page(tenant, l, 'identifier');
+      case 'methods':
+        return this.methodsPage(tenant, l);
+      case 'blocked':
+      case 'not_adult':
+        return this.page(tenant, l, 'not_confirmed');
+      case 'no_method':
+        return this.page(tenant, l, 'no_method');
+      case 'failed':
+        return this.page(tenant, l, 'failed', {
+          ...(l.flow.method ? { method: choice(tenant, l.flow.method) } : {}),
+        });
+      case 'handover':
+        return this.collect(tenant, l);
+    }
+  }
+
+  private offered(tenant: Tenant, l: Loaded): { main: string[]; fallback: string[] } {
+    const profile = l.app.config.profiles[l.flow.profile];
+    if (!profile) return { main: [], fallback: [] };
+    const paidBlocked = l.flow.pu !== undefined && l.flow.pu > this.now();
+    const usable = (id: string) => !(paidBlocked && tenant.methods.get(id)?.paid);
+    return {
+      main: profile.methods.filter(usable),
+      fallback: (profile.fallback ?? []).filter(usable),
+    };
+  }
+
+  private async methodsPage(tenant: Tenant, l: Loaded): Promise<FlowView> {
+    const { main, fallback } = this.offered(tenant, l);
+    if (main.length + fallback.length === 0) {
+      // S8: nobody is locked out silently.
+      if (l.flow.step !== 'no_method') {
+        l.flow.step = 'no_method';
+        await this.save(tenant, l);
+      }
+      return this.page(tenant, l, 'no_method');
+    }
+    return this.page(tenant, l, 'methods', {
+      methods: main.map((id) => choice(tenant, id)),
+      fallback: fallback.map((id) => choice(tenant, id)),
+    });
+  }
+
+  /** "Confirm my age" on the blocking page (spec 3.1 steps 3 to 6). */
+  proceed(tenant: Tenant, cookie: string | null): Promise<FlowView> {
+    return this.guard(tenant, () => this.proceedIn(tenant, cookie));
+  }
+
+  private async proceedIn(tenant: Tenant, cookie: string | null): Promise<FlowView> {
+    const l = await this.load(tenant, cookie);
+    if (!l) return this.invalid(tenant);
+    if (this.timedOut(l.flow)) return this.page(tenant, l, 'timeout');
+    if (l.flow.step !== 'blocking') return this.render(tenant, l);
+    if (l.flow.subject === undefined) {
+      // Email confirmation by code (spec 3.1 step 3) arrives with the hosted pages.
+      l.flow.step = 'identifier';
+      await this.save(tenant, l);
+      return this.page(tenant, l, 'identifier');
+    }
+    return this.afterIdentifier(tenant, l, l.flow.subject);
+  }
+
+  /** Step 4 and 5: derive (M5), read the record, and decide. */
+  private async afterIdentifier(tenant: Tenant, l: Loaded, subject: string): Promise<FlowView> {
+    let keys: SubjectKeys;
+    try {
+      keys = await this.deps.derive(tenant, l.app.id, subject);
+    } catch (e) {
+      if (e instanceof Busy) return this.page(tenant, l, 'busy');
+      throw e;
+    }
+    l.flow.lid = toBase64Url(keys.lookupId);
+    l.flow.ck = toBase64Url(keys.contentKey);
+    const now = this.now();
+    const record = await readRecord(tenant, keys, now);
+    if (record?.content.k === 'c' && l.app.config.rememberConfirmations) {
+      const r = tenant.config.reverifyDays;
+      const due = r !== null && record.content.at + r * DAY <= now;
+      if (!due) {
+        await this.refresh(tenant, keys, record.content, record.x, now);
+        return this.finish(tenant, l, 'confirmed');
+      }
+    }
+    if (record?.content.k === 'b') {
+      if (record.content.pu !== undefined) l.flow.pu = record.content.pu;
+      if (record.content.u > now) {
+        l.flow.step = 'blocked';
+        await this.save(tenant, l);
+        return this.page(tenant, l, 'not_confirmed');
+      }
+    }
+    l.flow.step = 'methods';
+    await this.save(tenant, l);
+    return this.methodsPage(tenant, l);
+  }
+
+  /** The inactivity refresh of spec 4.3: move `x` when it is more than 30 days behind. */
+  private async refresh(
+    tenant: Tenant,
+    keys: SubjectKeys,
+    content: RecordContent,
+    storedX: Date,
+    now: number,
+  ): Promise<void> {
+    const x = recordExpiry(content, {
+      reverifyDays: tenant.config.reverifyDays,
+      inactivityDays: tenant.config.inactivityDays,
+      lastUse: now,
+    });
+    if (needsRefresh(storedX, x)) await tenant.records.touch(keys.lookupId, x);
+  }
+
+  /** The person picks a method (step 6 to 7). */
+  choose(tenant: Tenant, cookie: string | null, method: string): Promise<FlowView> {
+    return this.guard(tenant, () => this.chooseIn(tenant, cookie, method));
+  }
+
+  private async chooseIn(tenant: Tenant, cookie: string | null, method: string): Promise<FlowView> {
+    const l = await this.load(tenant, cookie);
+    if (!l) return this.invalid(tenant);
+    if (this.timedOut(l.flow)) return this.page(tenant, l, 'timeout');
+    if (l.flow.step !== 'methods' && l.flow.step !== 'failed') return this.render(tenant, l);
+    const { main, fallback } = this.offered(tenant, l);
+    if (!main.includes(method) && !fallback.includes(method)) return this.render(tenant, l);
+    const driverId = method.slice(0, method.indexOf(':'));
+    const driver = tenant.drivers.get(driverId);
+    const profile = l.app.config.profiles[l.flow.profile];
+    if (!driver || !profile) return this.render(tenant, l);
+    const handle: FlowHandle = {
+      tenant: tenant.id,
+      returnUrl: `${tenant.issuer}/f/return`,
+      requires: { zkp: profile.zkpOnly === true, doubleBlind: profile.doubleBlindOnly === true },
+    };
+    // Only the newest attempt's reference can deposit an outcome.
+    await this.dropReference(tenant, l);
+    l.flow.method = method;
+    let url: string;
+    let reference: string;
+    try {
+      const h = await driver.start(handle, method.slice(driverId.length + 1));
+      // Wallet hand-overs arrive with the eudi driver (milestone 9).
+      if (h.kind !== 'redirect') throw new TypeError('unsupported hand-over');
+      if (typeof h.reference !== 'string' || h.reference === '' || h.reference.length > 512) {
+        throw new TypeError('invalid reference');
+      }
+      if (!h.url.startsWith('https://') && !isLoopbackHttp(h.url)) {
+        throw new TypeError('invalid hand-over url');
+      }
+      url = h.url;
+      reference = h.reference;
+    } catch {
+      l.flow.step = 'failed';
+      await this.save(tenant, l);
+      return this.page(tenant, l, 'failed', { method: choice(tenant, method) });
+    }
+    await this.deps.redis.set(
+      this.referenceKey(tenant, driverId, reference),
+      flowHandle(l.secret),
+      'PX',
+      (FLOW_LIFETIME_SECONDS + FLOW_GRACE_SECONDS) * 1000,
+    );
+    // A new attempt starts without an outcome from an earlier one.
+    await this.deps.redis.del(this.outcomeKey(tenant, l.secret));
+    l.flow.ref = reference;
+    l.flow.step = 'handover';
+    await this.save(tenant, l);
+    return { kind: 'redirect', location: url };
+  }
+
+  /** From the failure page back to the method choice. */
+  async methods(tenant: Tenant, cookie: string | null): Promise<FlowView> {
+    return this.guard(tenant, async () => {
+      const l = await this.load(tenant, cookie);
+      if (!l) return this.invalid(tenant);
+      if (this.timedOut(l.flow)) return this.page(tenant, l, 'timeout');
+      if (l.flow.step === 'failed') {
+        l.flow.step = 'methods';
+        await this.save(tenant, l);
+      }
+      return this.render(tenant, l);
+    });
+  }
+
+  /** Applies a deposited outcome exactly once, or shows the waiting page (S3). */
+  private async collect(tenant: Tenant, l: Loaded): Promise<FlowView> {
+    const deposited = await this.deps.redis.getdel(this.outcomeKey(tenant, l.secret));
+    const [outcome, from] = (deposited ?? '').split(' ');
+    // An outcome counts only from the attempt the flow is waiting for.
+    const current = this.currentReferenceHandle(tenant, l);
+    if (
+      (outcome !== 'adult' && outcome !== 'not_adult' && outcome !== 'failed') ||
+      current === null ||
+      from !== current
+    ) {
+      return this.page(tenant, l, 'waiting', {
+        ...(l.flow.method ? { method: choice(tenant, l.flow.method) } : {}),
+      });
+    }
+    await this.dropReference(tenant, l);
+    const now = this.now();
+    const keys = this.keysOf(l);
+    if (outcome === 'adult') {
+      // The record is written only once this request has claimed the flow's end.
+      return this.finish(tenant, l, 'confirmed', async () => {
+        if (keys && l.app.config.rememberConfirmations && l.flow.method) {
+          const m = tenant.methods.get(l.flow.method) as MethodDescriptor;
+          await this.write(tenant, keys, {
+            k: 'c',
+            th: 18,
+            at: now,
+            m: l.flow.method,
+            a: m.assurance,
+            p: l.flow.profile,
+          });
+        }
+      });
+    }
+    if (outcome === 'not_adult') {
+      l.flow.step = 'not_adult';
+      await this.save(tenant, l);
+      if (keys) {
+        const paidDays = tenant.config.paidBlockDays;
+        const u = now + BLOCK_SECONDS;
+        const pu = paidDays !== null ? now + paidDays * DAY : undefined;
+        await this.write(
+          tenant,
+          keys,
+          pu !== undefined && pu > u ? { k: 'b', u, pu } : { k: 'b', u },
+        );
+      }
+      return this.page(tenant, l, 'not_confirmed');
+    }
+    // failed: nothing is written (spec 3.1 step 9).
+    l.flow.step = 'failed';
+    await this.save(tenant, l);
+    return this.page(tenant, l, 'failed', {
+      ...(l.flow.method ? { method: choice(tenant, l.flow.method) } : {}),
+    });
+  }
+
+  private keysOf(l: Loaded): SubjectKeys | null {
+    if (!l.flow.lid || !l.flow.ck) return null;
+    return {
+      lookupId: new Uint8Array(Buffer.from(l.flow.lid, 'base64url')),
+      contentKey: new Uint8Array(Buffer.from(l.flow.ck, 'base64url')),
+    };
+  }
+
+  private async write(tenant: Tenant, keys: DerivedKeys, content: RecordContent): Promise<void> {
+    const now = this.now();
+    const c = sealRecord(content, keys.contentKey, tenant.id, keys.lookupId);
+    const x = recordExpiry(content, {
+      reverifyDays: tenant.config.reverifyDays,
+      inactivityDays: tenant.config.inactivityDays,
+      lastUse: now,
+    });
+    await tenant.records.write(keys.lookupId, c, x);
+  }
+
+  private currentReferenceHandle(tenant: Tenant, l: Loaded): string | null {
+    if (!l.flow.ref || !l.flow.method) return null;
+    const driverId = l.flow.method.slice(0, l.flow.method.indexOf(':'));
+    return referenceHandle(tenant.redisKey, driverId, l.flow.ref);
+  }
+
+  private async dropReference(tenant: Tenant, l: Loaded): Promise<void> {
+    if (!l.flow.ref || !l.flow.method) return;
+    const driverId = l.flow.method.slice(0, l.flow.method.indexOf(':'));
+    await this.deps.redis.del(this.referenceKey(tenant, driverId, l.flow.ref));
+    delete l.flow.ref;
+  }
+
+  /** "Back to {product}" from any page of a running flow: ends it `not_confirmed` (M1). */
+  async back(tenant: Tenant, cookie: string | null): Promise<FlowView> {
+    return this.guard(tenant, async () => {
+      const l = await this.load(tenant, cookie);
+      if (!l) return this.invalid(tenant);
+      await this.dropReference(tenant, l);
+      return this.finish(tenant, l, 'not_confirmed');
+    });
+  }
+
+  /** The one way out (step 10): one code, one 303. A finished flow issues no second code. */
+  private async finish(
+    tenant: Tenant,
+    l: Loaded,
+    result: DacResult,
+    onClaimed?: () => Promise<void>,
+  ): Promise<FlowView> {
+    const { redis } = this.deps;
+    // Deleting the flow is the claim: of concurrent finishers, exactly one deletes it.
+    const deleted = await redis.del(sealedKey(tenant, 'flow', l.secret));
+    await redis.del(this.outcomeKey(tenant, l.secret));
+    if (deleted !== 1) return this.invalid(tenant);
+    await onClaimed?.();
+    const answer = await signAnswer(tenant.signer, {
+      iss: tenant.issuer,
+      aud: l.app.id,
+      iat: this.now(),
+      req: l.flow.jti,
+      state: l.flow.state,
+      result,
+    });
+    const code = await issueCode(redis, tenant, l.app.id, answer, this.now());
+    return {
+      kind: 'redirect',
+      location: returnWithCode(l.flow.returnUri, code),
+      clearCookie: true,
+    };
+  }
+
+  /**
+   * Deposits a driver's outcome for the flow its reference belongs to (spec
+   * 3.3). Idempotent: the first outcome for a reference wins; a reference that
+   * is unknown, or whose flow has collected its outcome, is dropped silently.
+   */
+  async deposit(tenant: Tenant, driver: string, reference: string, outcome: string): Promise<void> {
+    if (typeof reference !== 'string' || reference === '' || reference.length > 512) return;
+    const refHandle = referenceHandle(tenant.redisKey, driver, reference);
+    const handle = await this.deps.redis.get(`${tenant.prefix}ref:${refHandle}`);
+    if (!handle) return;
+    // The outcome names the attempt it belongs to by its reference handle, never the reference.
+    await this.deps.redis.set(
+      `${tenant.prefix}out:${handle}`,
+      `${outcome} ${refHandle}`,
+      'PX',
+      (FLOW_LIFETIME_SECONDS + FLOW_GRACE_SECONDS) * 1000,
+      'NX',
+    );
+  }
+}

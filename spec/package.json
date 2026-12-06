@@ -5,6 +5,9 @@
   "type": "module",
   "description": "Delegated Age Check (DAC) v1: contract, JSON Schemas and test vectors.",
   "license": "MIT",
+  "exports": {
+    "./v1/schemas/*": "./v1/schemas/*"
+  },
   "scripts": {
     "generate": "bun run ../scripts/generate-dac-vectors.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",

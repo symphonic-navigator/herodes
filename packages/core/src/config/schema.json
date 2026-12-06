@@ -1,0 +1,217 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:herodes:config:v1",
+  "title": "Herodes configuration file (spec 8.1)",
+  "description": "Validated at start; anything invalid and the server refuses to start. Secrets are never in the file, only the names of environment variables that hold them.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["publicUrl", "tenants"],
+  "properties": {
+    "publicUrl": {
+      "description": "The neutral public origin, e.g. https://age.example.org. No path, no trailing slash; plain http only on loopback, for development.",
+      "type": "string",
+      "pattern": "^(?:https://[A-Za-z0-9.-]+|http://(?:127\\.0\\.0\\.1|localhost))(?::[0-9]{1,5})?$"
+    },
+    "timing": {
+      "description": "Latency floors (spec 3.2, DAC 7).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tokenFloorMs": { "type": "integer", "minimum": 0, "maximum": 10000 },
+        "tokenJitterMs": { "type": "integer", "minimum": 0, "maximum": 10000 },
+        "lookupFloorMs": { "type": "integer", "minimum": 0, "maximum": 10000 },
+        "lookupJitterMs": { "type": "integer", "minimum": 0, "maximum": 10000 }
+      }
+    },
+    "derivation": {
+      "description": "The process-wide derivation semaphore (spec 4.2).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "concurrency": { "type": "integer", "minimum": 1, "maximum": 64 },
+        "queue": { "type": "integer", "minimum": 0, "maximum": 1024 }
+      }
+    },
+    "tenants": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "pattern": "^[a-z0-9-]{1,32}$" },
+      "additionalProperties": { "$ref": "#/$defs/tenant" }
+    }
+  },
+  "$defs": {
+    "envName": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]{0,127}$"
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    },
+    "days": {
+      "oneOf": [{ "type": "null" }, { "type": "integer", "minimum": 1, "maximum": 36500 }]
+    },
+    "method": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]{1,12}:[a-z0-9-]{1,19}$"
+    },
+    "tenant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "operator",
+        "regulation",
+        "complaintContact",
+        "secretEnv",
+        "signingKeysEnv",
+        "drivers",
+        "apps"
+      ],
+      "properties": {
+        "operator": { "$ref": "#/$defs/text" },
+        "regulation": { "$ref": "#/$defs/text" },
+        "complaintContact": {
+          "description": "An https URL or a mail address (spec 7.3).",
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "^(?:https://[^\\s]+|[^\\s@]+@[^\\s@]+)$"
+        },
+        "feedbackUrl": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string", "maxLength": 512, "pattern": "^https://[^\\s]+$" }
+          ]
+        },
+        "secretEnv": { "$ref": "#/$defs/envName" },
+        "signingKeysEnv": { "$ref": "#/$defs/envName" },
+        "smtp": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["urlEnv", "from"],
+          "properties": {
+            "urlEnv": { "$ref": "#/$defs/envName" },
+            "from": { "type": "string", "maxLength": 320, "pattern": "^[^\\s@]+@[^\\s@]+$" }
+          }
+        },
+        "reverifyDays": { "$ref": "#/$defs/days" },
+        "inactivityDays": { "$ref": "#/$defs/days" },
+        "paidBlockDays": { "$ref": "#/$defs/days" },
+        "drivers": {
+          "description": "Driver configuration by driver id. Each driver validates its own object; `costCap` is the core's.",
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z0-9-]{1,12}$" },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "costCap": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["perDay", "perMonth"],
+                "properties": {
+                  "perDay": { "type": "integer", "minimum": 0 },
+                  "perMonth": { "type": "integer", "minimum": 0 }
+                }
+              }
+            }
+          }
+        },
+        "apps": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "pattern": "^[a-z0-9-]{1,64}$" },
+          "additionalProperties": { "$ref": "#/$defs/app" }
+        }
+      }
+    },
+    "app": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "product",
+        "maliciousCompliance",
+        "keys",
+        "returnUris",
+        "defaultProfile",
+        "profiles"
+      ],
+      "properties": {
+        "product": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "maliciousCompliance": {
+          "description": "Blocking page variant (spec 7.2); the name stays as written in the brief.",
+          "type": "boolean"
+        },
+        "rememberConfirmations": {
+          "description": "false: confirmations are neither stored nor used for this app, so the person verifies every time (spike 1D, AGCOM 96/25). Blocks still apply.",
+          "type": "boolean"
+        },
+        "keys": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kid", "jwk"],
+            "properties": {
+              "kid": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,64}$" },
+              "jwk": {
+                "description": "The app's public ES256 key. A private part is refused.",
+                "type": "object",
+                "required": ["kty", "crv", "x", "y"],
+                "properties": {
+                  "kty": { "const": "EC" },
+                  "crv": { "const": "P-256" },
+                  "x": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$" },
+                  "y": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$" },
+                  "d": false
+                }
+              }
+            }
+          }
+        },
+        "returnUris": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "description": "Absolute https URL without fragment, at most 512 characters (flow state is capped, spec 3.3).",
+            "type": "string",
+            "maxLength": 512,
+            "pattern": "^https://[^\\s#]+$"
+          }
+        },
+        "defaultProfile": { "type": "string", "pattern": "^[a-z0-9-]{1,24}$" },
+        "profiles": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "pattern": "^[a-z0-9-]{1,24}$" },
+          "additionalProperties": { "$ref": "#/$defs/profile" }
+        }
+      }
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["methods"],
+      "properties": {
+        "methods": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/method" }
+        },
+        "fallback": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/method" }
+        },
+        "euCertifiedOnly": { "type": "boolean" },
+        "zkpOnly": { "type": "boolean" },
+        "doubleBlindOnly": { "type": "boolean" }
+      }
+    }
+  }
+}

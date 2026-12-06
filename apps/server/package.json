@@ -15,10 +15,18 @@
     "test": "bun test --timeout 30000"
   },
   "dependencies": {
-    "hono": "4.13.23"
+    "@herodes/core": "workspace:*",
+    "@herodes/dac-client": "workspace:*",
+    "@herodes/driver-mock": "workspace:*",
+    "@herodes/formats": "workspace:*",
+    "hono": "4.13.23",
+    "ioredis": "5.11.1",
+    "jose": "6.3.0",
+    "mongodb": "7.10.0"
   },
   "devDependencies": {
     "@types/bun": "1.4.5",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "yaml": "2.9.1"
   }
 }
