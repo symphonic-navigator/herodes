@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// Renders a flow view to HTML with React on the server (no hydration, no
+// client framework) and supplies the response headers of spec 7.1.
+
+import type { FlowView, PageName } from '@herodes/core';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { Blocking } from './blocking.js';
+import { COPY } from './copy.js';
+import { CodePage, EmailPage } from './email.js';
+import {
+  Busy,
+  Failed,
+  Handover,
+  InvalidLink,
+  NoMethod,
+  NotConfirmed,
+  Timeout,
+  Waiting,
+} from './ends.js';
+import { Layout } from './layout.js';
+import { Methods } from './methods.js';
+import { action } from './parts.js';
+
+export type PageView = Extract<FlowView, { kind: 'page' }>;
+
+/**
+ * Spec 7.1. `form-action` also names the origin of the flow's return URI on
+ * pages of a running flow: browsers check a form submission's redirects
+ * against `form-action`, and "Back to {product}" (like every exit after a
+ * button) answers with a 303 to the return URI.
+ */
+export function csp(returnOrigin: string | null = null): string {
+  const formAction = returnOrigin ? `'self' ${returnOrigin}` : `'self'`;
+  return `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action ${formAction}; frame-ancestors 'none'; base-uri 'none'`;
+}
+
+/** The policy of a page outside a running flow. */
+export const CSP = csp();
+
+const TITLES: Record<PageName, string> = {
+  handover: COPY.handover.title,
+  blocking: COPY.blocking.malicious.title,
+  email: COPY.email.title,
+  code: COPY.code.title,
+  methods: COPY.methods.title,
+  not_confirmed: COPY.notConfirmed.title,
+  no_method: COPY.noMethod.title,
+  busy: COPY.busy.title,
+  waiting: COPY.waiting.title,
+  failed: COPY.failed.title,
+  timeout: COPY.timeout.title,
+  invalid_link: COPY.invalidLink.title,
+};
+
+function Body({ view }: { view: PageView }) {
+  const { ctx } = view;
+  const product = ctx.product ?? COPY.someProduct;
+  switch (view.page) {
+    case 'handover':
+      return (
+        <Handover
+          ctx={ctx}
+          product={product}
+          url={view.handoverUrl ?? ''}
+          {...(view.method ? { method: view.method } : {})}
+        />
+      );
+    case 'blocking':
+      return <Blocking ctx={ctx} product={product} />;
+    case 'email':
+      return (
+        <EmailPage
+          ctx={ctx}
+          product={product}
+          fixed={view.fixedEmail === true}
+          {...(view.email !== undefined ? { email: view.email } : {})}
+          {...(view.notice ? { notice: view.notice } : {})}
+        />
+      );
+    case 'code':
+      return (
+        <CodePage
+          ctx={ctx}
+          product={product}
+          email={view.email ?? ''}
+          fixed={view.fixedEmail === true}
+          {...(view.notice ? { notice: view.notice } : {})}
+        />
+      );
+    case 'methods':
+      return (
+        <Methods
+          ctx={ctx}
+          product={product}
+          methods={view.methods ?? []}
+          fallback={view.fallback ?? []}
+        />
+      );
+    case 'waiting':
+      return (
+        <Waiting ctx={ctx} product={product} {...(view.method ? { method: view.method } : {})} />
+      );
+    case 'not_confirmed':
+      return <NotConfirmed ctx={ctx} product={product} />;
+    case 'no_method':
+      return <NoMethod ctx={ctx} product={product} />;
+    case 'busy':
+      return <Busy ctx={ctx} product={product} />;
+    case 'failed':
+      return (
+        <Failed ctx={ctx} product={product} {...(view.method ? { method: view.method } : {})} />
+      );
+    case 'timeout':
+      return <Timeout ctx={ctx} product={product} />;
+    case 'invalid_link':
+      return <InvalidLink ctx={ctx} />;
+  }
+}
+
+export function renderPage(view: PageView): string {
+  const waiting =
+    view.page === 'waiting'
+      ? { statusUrl: action(view.ctx.tenant, 'status'), pageUrl: `/t/${view.ctx.tenant}/f` }
+      : undefined;
+  const refresh = waiting
+    ? { seconds: 5, url: waiting.pageUrl }
+    : view.page === 'handover' && view.handoverUrl
+      ? { seconds: 0, url: view.handoverUrl }
+      : undefined;
+  return `<!doctype html>\n${renderToStaticMarkup(
+    <Layout
+      title={TITLES[view.page]}
+      {...(waiting ? { waiting } : {})}
+      {...(refresh ? { refresh } : {})}
+    >
+      <Body view={view} />
+    </Layout>,
+  )}\n`;
+}
+
+/** Response headers of every hosted page (spec 7.1). */
+export function pageHeaders(
+  publicUrl: string,
+  returnOrigin: string | null = null,
+): Record<string, string> {
+  return {
+    'content-type': 'text/html; charset=utf-8',
+    'content-security-policy': csp(returnOrigin),
+    'referrer-policy': 'no-referrer',
+    'x-content-type-options': 'nosniff',
+    'cache-control': 'no-store',
+    ...(publicUrl.startsWith('https://')
+      ? { 'strict-transport-security': 'max-age=31536000; includeSubDomains' }
+      : {}),
+  };
+}
+
+/** HTTP status of each page. */
+export function pageStatus(page: PageName): number {
+  if (page === 'invalid_link') return 400;
+  if (page === 'busy') return 503;
+  return 200;
+}

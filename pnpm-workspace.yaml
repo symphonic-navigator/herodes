@@ -2,3 +2,4 @@ packages:
   - "apps/*"
   - "packages/*"
   - "spec"
+  - "e2e"

@@ -17,6 +17,7 @@ import { driverRegistry, mockEnabled } from './drivers.js';
 import { ConfigError, readConfigText, readPort, readUrl, readVersion } from './env.js';
 import { notFound } from './http.js';
 import { logError, logStatic } from './log.js';
+import { smtpMailers } from './mailer.js';
 import { connectRedis } from './redis.js';
 
 type Env = Record<string, string | undefined>;
@@ -55,7 +56,7 @@ async function serve(env: Env): Promise<number> {
   const mongoUrl = readUrl(env, 'HERODES_MONGO_URL');
   const redis = connectRedis(readUrl(env, 'HERODES_REDIS_URL'));
   const { db } = await connectDb(mongoUrl);
-  const core = await Core.create({ config, drivers, redis, db });
+  const core = await Core.create({ config, drivers, redis, db, mailer: smtpMailers() });
   const app = createApp({ version, core });
   if (mockEnabled(env)) logStatic('mock driver enabled: for development only, it confirms anyone');
   const server = Bun.serve({

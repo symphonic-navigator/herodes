@@ -11,6 +11,7 @@ import { type Clock, seconds, systemClock } from './clock.js';
 import { redeemCode } from './codes.js';
 import type { HerodesConfig } from './config/types.js';
 import { type DriverRegistry, isOutcome, type Outcome } from './driver-api.js';
+import type { Mailer } from './email.js';
 import { InvalidRequest } from './errors.js';
 import { FlowEngine } from './flow.js';
 import { publicJwks } from './keys.js';
@@ -28,6 +29,8 @@ export interface CoreDeps {
   db: Db;
   clock?: Clock;
   hooks?: DeriveHooks;
+  /** The mailer for a tenant's code mails (spec 5.2). */
+  mailer: (tenant: Tenant) => Mailer;
 }
 
 export class Core {
@@ -43,16 +46,23 @@ export class Core {
     redis: Redis,
     clock: Clock,
     hooks: DeriveHooks,
+    mailer: (tenant: Tenant) => Mailer,
   ) {
     this.#redis = redis;
     this.clock = clock;
     this.semaphore = new Semaphore(config.derivation.concurrency, config.derivation.queue);
     this.#derive = createDeriver(this.semaphore, hooks);
-    this.flows = new FlowEngine({ redis, clock, derive: this.#derive });
+    this.flows = new FlowEngine({ redis, clock, derive: this.#derive, mailer });
   }
 
   static async create(deps: CoreDeps): Promise<Core> {
-    const core = new Core(deps.config, deps.redis, deps.clock ?? systemClock, deps.hooks ?? {});
+    const core = new Core(
+      deps.config,
+      deps.redis,
+      deps.clock ?? systemClock,
+      deps.hooks ?? {},
+      deps.mailer,
+    );
     for (const id of Object.keys(deps.config.tenants)) {
       core.tenants.set(
         id,

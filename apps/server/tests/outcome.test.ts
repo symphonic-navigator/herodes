@@ -51,7 +51,7 @@ describe('outcome deposit', () => {
     expect(waiting.status).toBe(200);
     const html = await waiting.text();
     expect(html).toContain('Waiting for Test: slow…');
-    expect(html).toContain('<meta http-equiv="refresh" content="3">');
+    expect(html).toContain('<meta http-equiv="refresh" content="5;url=/t/acme/f"/>');
     expect(await records()).toBe(before);
     await Bun.sleep(400);
     const code = codeFrom(await run.b.get('/t/acme/f/return'));
@@ -65,11 +65,11 @@ describe('outcome deposit', () => {
     await run.b.get(run.complete);
     await run.b.get(run.complete);
     const page = await run.b.get('/t/acme/f/return');
-    expect(await page.text()).toContain('We couldn&#39;t confirm');
+    expect(await page.text()).toContain('We couldn&#x27;t confirm');
     // A third report after the outcome joined the flow changes nothing.
     await run.b.get(run.complete);
     const reload = await run.b.get('/t/acme/f/return');
-    expect(await reload.text()).toContain('We couldn&#39;t confirm');
+    expect(await reload.text()).toContain('We couldn&#x27;t confirm');
     expect(await records()).toBe(before + 1);
     const code = codeFrom(await run.b.post('/t/acme/f/back'));
     expect(await h.client.redeem(code as string, run)).toBe('not_confirmed');
@@ -182,7 +182,7 @@ describe('one flow, one code (concurrent requests in one browser)', () => {
     // The first attempt fails technically, the person tries mock:pass.
     await h.core.report(tenant, 'mock', firstRef as string, 'failed');
     const failed = await run.b.get('/t/acme/f/return');
-    expect(await failed.text()).toContain('That didn&#39;t work.');
+    expect(await failed.text()).toContain('That didn&#x27;t work.');
     const second = await run.b.post('/t/acme/f/method', { method: 'mock:pass' });
     // The old reference reports late: dropped.
     await h.core.report(tenant, 'mock', firstRef as string, 'not_adult');

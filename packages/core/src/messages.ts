@@ -18,6 +18,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import Ajv2020, { type ValidateFunction } from 'ajv/dist/2020.js';
 import type { Redis } from 'ioredis';
 import { compactVerify } from 'jose';
+import { emailSubject } from './email.js';
 import { InvalidRequest } from './errors.js';
 import type { AppRuntime, Tenant } from './tenant.js';
 
@@ -126,6 +127,10 @@ export async function verifyAppMessage(
       payload.profile !== undefined &&
       !Object.hasOwn(app.config.profiles, payload.profile as string)
     ) {
+      throw new InvalidRequest();
+    }
+    // The service sends a code to it, so it must be one plain address (spec 5.2).
+    if (payload.confirm_email !== undefined && !emailSubject(payload.confirm_email)) {
       throw new InvalidRequest();
     }
   }

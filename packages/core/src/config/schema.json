@@ -65,6 +65,7 @@
         "complaintContact",
         "secretEnv",
         "signingKeysEnv",
+        "smtp",
         "drivers",
         "apps"
       ],

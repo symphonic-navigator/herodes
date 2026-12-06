@@ -5,13 +5,14 @@
 #   cp .env.example .env    and fill in the two HERODES_DEMO_* values
 #   docker compose up -d
 #   curl http://127.0.0.1:8080/.well-known/dac/t/demo
+# Code mails go to the local Mailpit: read them at http://127.0.0.1:8025.
 # The production stack is deploy/komodo/ (milestone 11).
 
 services:
   herodes:
     image: ${HERODES_IMAGE:-ghcr.io/symphonic-navigator/herodes:latest}
     restart: unless-stopped
-    depends_on: [mongo, redis]
+    depends_on: [mongo, redis, mailpit]
     ports:
       - "127.0.0.1:${HERODES_PORT:-8080}:8080"
     environment:
@@ -22,6 +23,7 @@ services:
       HERODES_ENABLE_MOCK_DRIVER: "true"
       HERODES_DEMO_SECRET: ${HERODES_DEMO_SECRET:?set HERODES_DEMO_SECRET in .env}
       HERODES_DEMO_SIGNING_KEYS: ${HERODES_DEMO_SIGNING_KEYS:?set HERODES_DEMO_SIGNING_KEYS in .env}
+      HERODES_DEMO_SMTP_URL: ${HERODES_DEMO_SMTP_URL:-smtp://mailpit:1025?requireTLS=false}
     volumes:
       - ${HERODES_CONFIG_FILE:-./config/herodes.example.yaml}:/config/herodes.yaml:ro
     read_only: true
@@ -47,6 +49,14 @@ services:
     image: redis@sha256:87c61606a75b9881ae72965b6c1e3a6d676294877cad108035812c34b06b7434
     restart: unless-stopped
     command: ["redis-server", "--save", "", "--appendonly", "no"]
+    logging: { driver: none }
+
+  # axllent/mailpit:latest — catches the code mails for local development; never in production.
+  mailpit:
+    image: axllent/mailpit@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${HERODES_MAILPIT_PORT:-8025}:8025"
     logging: { driver: none }
 
 volumes:

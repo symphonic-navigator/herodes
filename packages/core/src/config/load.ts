@@ -41,6 +41,29 @@ function decodeSecret(value: string | undefined): Uint8Array {
   return bytes;
 }
 
+/** The SMTP URL of a tenant (spec 5.2): `smtp://` or `smtps://`, from the environment only. */
+function smtpUrl(value: string | undefined): string {
+  if (value === undefined)
+    throw new ConfigError('a tenant SMTP URL environment variable is not set');
+  let url: URL;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    throw new ConfigError('a tenant SMTP URL is not a URL');
+  }
+  if ((url.protocol !== 'smtp:' && url.protocol !== 'smtps:') || url.hostname === '') {
+    throw new ConfigError('a tenant SMTP URL must be smtp:// or smtps:// with a host');
+  }
+  // The mail library reads URL parameters as options (a logger among them): only
+  // `requireTLS=false`, for a local mail catcher, is allowed.
+  for (const [key, v] of url.searchParams) {
+    if (key !== 'requireTLS' || v !== 'false') {
+      throw new ConfigError('a tenant SMTP URL may carry no parameter but requireTLS=false');
+    }
+  }
+  return value.trim();
+}
+
 /** Reads the method descriptors of every registered driver once, for the checks below. */
 function methodTable(registry: DriverRegistry): Map<string, MethodDescriptor> {
   const table = new Map<string, MethodDescriptor>();
@@ -52,7 +75,7 @@ function methodTable(registry: DriverRegistry): Map<string, MethodDescriptor> {
 
 function checkProfile(
   profile: ProfileConfig,
-  tenant: Omit<TenantConfig, 'secret' | 'signingKeys'>,
+  tenant: Omit<TenantConfig, 'secret' | 'signingKeys' | 'smtpUrl'>,
   methods: Map<string, MethodDescriptor>,
 ): void {
   const all = [...profile.methods, ...(profile.fallback ?? [])];
@@ -90,7 +113,7 @@ function checkProfile(
 
 function checkApp(
   app: AppConfig,
-  tenant: Omit<TenantConfig, 'secret' | 'signingKeys'>,
+  tenant: Omit<TenantConfig, 'secret' | 'signingKeys' | 'smtpUrl'>,
   methods: Map<string, MethodDescriptor>,
 ): void {
   if (!(app.defaultProfile in app.profiles)) {
@@ -159,7 +182,7 @@ export function loadConfig(yamlText: string, env: Env, drivers: DriverRegistry):
       feedbackUrl: t.feedbackUrl ?? null,
       secretEnv: t.secretEnv as string,
       signingKeysEnv: t.signingKeysEnv as string,
-      smtp: t.smtp ?? null,
+      smtp: t.smtp as TenantConfig['smtp'],
       reverifyDays: t.reverifyDays ?? null,
       inactivityDays: t.inactivityDays === undefined ? DEFAULT_INACTIVITY_DAYS : t.inactivityDays,
       paidBlockDays: t.paidBlockDays ?? null,
@@ -179,6 +202,7 @@ export function loadConfig(yamlText: string, env: Env, drivers: DriverRegistry):
       ...base,
       secret: decodeSecret(env[base.secretEnv]),
       signingKeys: loadSigningKeys(signingRaw),
+      smtpUrl: smtpUrl(env[base.smtp.urlEnv]),
     };
   }
   return {

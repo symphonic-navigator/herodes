@@ -56,7 +56,11 @@ const COORD = Buffer.alloc(32, 1).toString('base64url');
 const SIGNING = JSON.stringify([
   { kty: 'EC', crv: 'P-256', x: COORD, y: COORD, d: COORD, kid: 'k1', state: 'active' },
 ]);
-const ENV = { HERODES_ACME_SECRET: SECRET, HERODES_ACME_SIGNING_KEYS: SIGNING };
+const ENV = {
+  HERODES_ACME_SECRET: SECRET,
+  HERODES_ACME_SIGNING_KEYS: SIGNING,
+  HERODES_ACME_SMTP_URL: 'smtps://user:pass@mail.acme.example:465',
+};
 
 // biome-ignore lint/suspicious/noExplicitAny: test fixtures are edited freely
 type Any = any;
@@ -162,6 +166,18 @@ describe('loadConfig', () => {
       refuses((c) => delete c.tenants.acme[field]);
     });
   }
+
+  test('smtp is required, and its URL must be set and be smtp:// or smtps://', () => {
+    refuses((c) => delete c.tenants.acme.smtp);
+    refuses(() => {}, { ...ENV, HERODES_ACME_SMTP_URL: undefined });
+    refuses(() => {}, { ...ENV, HERODES_ACME_SMTP_URL: 'https://mail.acme.example' });
+    refuses(() => {}, { ...ENV, HERODES_ACME_SMTP_URL: 'not a url' });
+    refuses(() => {}, { ...ENV, HERODES_ACME_SMTP_URL: 'smtp://mail.acme.example?logger=true' });
+    expect(() =>
+      load(example(), { ...ENV, HERODES_ACME_SMTP_URL: 'smtp://mailpit:1025?requireTLS=false' }),
+    ).not.toThrow();
+    expect(load(example()).tenants.acme?.smtpUrl).toBe(ENV.HERODES_ACME_SMTP_URL);
+  });
 
   test('missing product is refused', () => {
     refuses((c) => delete shop(c).product);
@@ -321,6 +337,7 @@ describe('loadConfig', () => {
       [(c) => shop(c).profiles.eu.methods.push('yoti:digital-id')],
       [(c) => delete c.tenants.acme.regulation],
       [() => {}, { ...ENV, HERODES_ACME_SECRET: 'c2VjcmV0LXZhbHVlLXRoYXQtaXMtd3Jvbmc' }],
+      [() => {}, { ...ENV, HERODES_ACME_SMTP_URL: 'https://user:c2VjcmV0@mail.acme.example' }],
     ];
     for (const [edit, env] of cases) {
       const msg = refuses(edit, env).message;

@@ -1,6 +1,7 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "globalDependencies": ["tsconfig.base.json", "biome.json"],
+  "globalPassThroughEnv": ["PLAYWRIGHT_BROWSERS_PATH", "TEST_MONGO_URL", "TEST_REDIS_URL"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],

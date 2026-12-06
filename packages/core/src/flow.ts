@@ -25,6 +25,18 @@ import { type DacResult, signAnswer } from './answers.js';
 import { type Clock, seconds } from './clock.js';
 import { issueCode } from './codes.js';
 import type { FlowHandle, MethodDescriptor } from './driver-api.js';
+import {
+  addressOf,
+  codeMail,
+  EMAIL_CODE_ATTEMPTS,
+  EMAIL_CODE_SECONDS,
+  EMAIL_SENDS_PER_FLOW,
+  emailSubject,
+  type Mailer,
+  newEmailCode,
+  sameCode,
+  typedCode,
+} from './email.js';
 import { Busy } from './errors.js';
 import { type BlockingVariant, consumeRequest } from './par.js';
 import { getSealed, newSecret, putSealed, sealedKey, secretFrom } from './sealed.js';
@@ -42,7 +54,8 @@ const DAY = 86_400;
 
 export type Step =
   | 'blocking'
-  | 'identifier'
+  | 'email'
+  | 'code'
   | 'methods'
   | 'blocked'
   | 'handover'
@@ -61,6 +74,12 @@ export interface FlowState {
   variant: BlockingVariant;
   subject?: string;
   confirmEmail?: string;
+  /** The `email:` subject a code was sent to, and that code (spec 5.2). */
+  email?: string;
+  ecode?: string;
+  eexp?: number;
+  /** Names the current code's attempt counter in Redis. */
+  eid?: string;
   step: Step;
   method?: string;
   ref?: string;
@@ -74,8 +93,10 @@ export interface FlowState {
 }
 
 export type PageName =
+  | 'handover'
   | 'blocking'
-  | 'identifier'
+  | 'email'
+  | 'code'
   | 'methods'
   | 'not_confirmed'
   | 'no_method'
@@ -84,6 +105,16 @@ export type PageName =
   | 'failed'
   | 'timeout'
   | 'invalid_link';
+
+/** Why the email or code page is shown again. */
+export type EmailNotice =
+  | 'invalid_address'
+  | 'send_failed'
+  | 'too_many_codes'
+  | 'wrong_code'
+  | 'expired_code'
+  | 'exhausted'
+  | 'codes_used_up';
 
 export interface MethodChoice {
   id: string;
@@ -100,6 +131,12 @@ export interface PageContext {
   feedbackUrl: string | null;
   product: string | null;
   variant: BlockingVariant;
+  /**
+   * The origin of the flow's return URI. Pages of a running flow allow it in
+   * their CSP `form-action`, because browsers check a form's redirects against
+   * it and every exit after a button is a 303 there (spec 7.1).
+   */
+  returnOrigin: string | null;
 }
 
 export type FlowView =
@@ -110,6 +147,13 @@ export type FlowView =
       methods?: MethodChoice[];
       fallback?: MethodChoice[];
       method?: MethodChoice;
+      /** The address on the email and code pages: typed by the person or named by the app. */
+      email?: string;
+      /** The address comes from the app (`confirm_email`) and cannot be changed. */
+      fixedEmail?: boolean;
+      notice?: EmailNotice;
+      /** The proof source's URL, on the hand-over page. */
+      handoverUrl?: string;
       /** Set a fresh flow cookie with this value. */
       setCookie?: string;
       clearCookie?: boolean;
@@ -120,6 +164,8 @@ export interface FlowDeps {
   redis: Redis;
   clock: Clock;
   derive(tenant: Tenant, app: string, subject: string): Promise<SubjectKeys>;
+  /** The tenant's mailer (spec 5.2). */
+  mailer(tenant: Tenant): Mailer;
 }
 
 /** The flow ended (or vanished) while this request was working on it. */
@@ -142,7 +188,21 @@ interface Loaded {
   app: AppRuntime;
 }
 
-function context(tenant: Tenant, app: AppRuntime | null, variant: BlockingVariant): PageContext {
+function originOf(uri: string | undefined): string | null {
+  if (!uri) return null;
+  try {
+    return new URL(uri).origin;
+  } catch {
+    return null;
+  }
+}
+
+function context(
+  tenant: Tenant,
+  app: AppRuntime | null,
+  variant: BlockingVariant,
+  returnUri?: string,
+): PageContext {
   const c = tenant.config;
   return {
     tenant: tenant.id,
@@ -152,6 +212,7 @@ function context(tenant: Tenant, app: AppRuntime | null, variant: BlockingVarian
     feedbackUrl: c.feedbackUrl,
     product: app?.config.product ?? null,
     variant,
+    returnOrigin: originOf(returnUri),
   };
 }
 
@@ -171,12 +232,16 @@ export class FlowEngine {
     return seconds(this.deps.clock);
   }
 
-  private invalid(tenant: Tenant): FlowView {
+  /**
+   * The expired-link page. It clears the flow cookie, except for a stale
+   * `start` link: that one must not end a flow running in another tab.
+   */
+  private invalid(tenant: Tenant, clearCookie = true): FlowView {
     return {
       kind: 'page',
       page: 'invalid_link',
       ctx: context(tenant, null, 'restricted'),
-      clearCookie: true,
+      ...(clearCookie ? { clearCookie: true } : {}),
     };
   }
 
@@ -184,7 +249,7 @@ export class FlowEngine {
     return {
       kind: 'page',
       page,
-      ctx: context(tenant, l.app, l.flow.variant),
+      ctx: context(tenant, l.app, l.flow.variant, l.flow.returnUri),
       ...extra,
     } as FlowView;
   }
@@ -247,7 +312,7 @@ export class FlowEngine {
   async start(tenant: Tenant, requestUri: string): Promise<FlowView> {
     const req = await consumeRequest(this.deps.redis, tenant, requestUri, this.now());
     const app = req ? tenant.apps.get(req.app) : undefined;
-    if (!req || !app) return this.invalid(tenant);
+    if (!req || !app) return this.invalid(tenant, false);
     const { secret, text } = newSecret();
     const now = this.now();
     const flow: FlowState = {
@@ -283,8 +348,10 @@ export class FlowEngine {
     switch (l.flow.step) {
       case 'blocking':
         return this.page(tenant, l, 'blocking');
-      case 'identifier':
-        return this.page(tenant, l, 'identifier');
+      case 'email':
+        return this.emailPage(tenant, l);
+      case 'code':
+        return this.codePage(tenant, l);
       case 'methods':
         return this.methodsPage(tenant, l);
       case 'blocked':
@@ -339,12 +406,170 @@ export class FlowEngine {
     if (this.timedOut(l.flow)) return this.page(tenant, l, 'timeout');
     if (l.flow.step !== 'blocking') return this.render(tenant, l);
     if (l.flow.subject === undefined) {
-      // Email confirmation by code (spec 3.1 step 3) arrives with the hosted pages.
-      l.flow.step = 'identifier';
+      // Email confirmation by code (spec 3.1 step 3).
+      l.flow.step = 'email';
       await this.save(tenant, l);
-      return this.page(tenant, l, 'identifier');
+      return this.emailPage(tenant, l);
     }
     return this.afterIdentifier(tenant, l, l.flow.subject);
+  }
+
+  private emailPage(tenant: Tenant, l: Loaded, notice?: EmailNotice): FlowView {
+    const fixed = l.flow.confirmEmail !== undefined ? emailSubject(l.flow.confirmEmail) : null;
+    return this.page(tenant, l, 'email', {
+      fixedEmail: fixed !== null,
+      ...(fixed ? { email: addressOf(fixed) } : {}),
+      ...(notice ? { notice } : {}),
+    });
+  }
+
+  private codePage(tenant: Tenant, l: Loaded, notice?: EmailNotice): FlowView {
+    return this.page(tenant, l, 'code', {
+      fixedEmail: l.flow.confirmEmail !== undefined,
+      ...(l.flow.email ? { email: addressOf(l.flow.email) } : {}),
+      ...(notice ? { notice } : {}),
+    });
+  }
+
+  /** Wrong guesses at one code: counted in Redis, so parallel guesses share the budget. */
+  private attemptsKey(tenant: Tenant, secret: Uint8Array, eid: string): string {
+    return `${tenant.prefix}ea:${flowHandle(secret)}:${eid}`;
+  }
+
+  /** Codes a flow has sent: counted in Redis, so parallel sends share the limit. */
+  private sendsKey(tenant: Tenant, secret: Uint8Array): string {
+    return `${tenant.prefix}es:${flowHandle(secret)}`;
+  }
+
+  /**
+   * "Send code" and "Send again" (spec 5.2). With `confirm_email` the app's
+   * address is used and anything typed is ignored; "Send again" reuses the
+   * address the last code went to.
+   */
+  sendCode(tenant: Tenant, cookie: string | null, typed: string | null): Promise<FlowView> {
+    return this.guard(tenant, async () => {
+      const l = await this.load(tenant, cookie);
+      if (!l) return this.invalid(tenant);
+      if (this.timedOut(l.flow)) return this.page(tenant, l, 'timeout');
+      const { flow } = l;
+      if (flow.step !== 'email' && flow.step !== 'code') return this.render(tenant, l);
+      const subject =
+        flow.confirmEmail !== undefined
+          ? emailSubject(flow.confirmEmail)
+          : flow.step === 'code'
+            ? (flow.email ?? null)
+            : emailSubject(typed);
+      if (!subject) {
+        return flow.step === 'code'
+          ? this.codePage(tenant, l, 'invalid_address')
+          : this.emailPage(tenant, l, 'invalid_address');
+      }
+      const sendsKey = this.sendsKey(tenant, l.secret);
+      // Counted before sending: a failed send still used one of the flow's codes.
+      const sends = await this.deps.redis.incr(sendsKey);
+      if (sends === 1) {
+        await this.deps.redis.pexpire(
+          sendsKey,
+          (FLOW_LIFETIME_SECONDS + FLOW_GRACE_SECONDS) * 1000,
+        );
+      }
+      if (sends > EMAIL_SENDS_PER_FLOW) {
+        const notice: EmailNotice = flow.ecode ? 'too_many_codes' : 'codes_used_up';
+        return flow.step === 'code'
+          ? this.codePage(tenant, l, notice)
+          : this.emailPage(tenant, l, notice);
+      }
+      const code = newEmailCode();
+      const mail = codeMail(l.app.config.product, tenant.config.operator, code);
+      try {
+        await this.deps.mailer(tenant).send(addressOf(subject), mail.subject, mail.text);
+      } catch {
+        return flow.step === 'code'
+          ? this.codePage(tenant, l, 'send_failed')
+          : this.emailPage(tenant, l, 'send_failed');
+      }
+      // The send took a while: write onto the flow as it is now, not as it was loaded.
+      const now = await this.load(tenant, cookie);
+      if (!now) return this.invalid(tenant);
+      if (now.flow.step !== 'email' && now.flow.step !== 'code') return this.render(tenant, now);
+      // The new code replaces the old one, with its own attempt counter.
+      now.flow.email = subject;
+      now.flow.ecode = code;
+      now.flow.eexp = this.now() + EMAIL_CODE_SECONDS;
+      now.flow.eid = toBase64Url(crypto.getRandomValues(new Uint8Array(12)));
+      now.flow.step = 'code';
+      await this.save(tenant, now);
+      return this.codePage(tenant, now);
+    });
+  }
+
+  /** "Use another address" on the code page; not offered for `confirm_email`. */
+  changeAddress(tenant: Tenant, cookie: string | null): Promise<FlowView> {
+    return this.guard(tenant, async () => {
+      const l = await this.load(tenant, cookie);
+      if (!l) return this.invalid(tenant);
+      if (this.timedOut(l.flow)) return this.page(tenant, l, 'timeout');
+      if (l.flow.step === 'code' && l.flow.confirmEmail === undefined) {
+        delete l.flow.email;
+        delete l.flow.ecode;
+        delete l.flow.eexp;
+        l.flow.step = 'email';
+        await this.save(tenant, l);
+      }
+      return this.render(tenant, l);
+    });
+  }
+
+  /** "Confirm" on the code page: the address is authenticated once the code matches. */
+  checkCode(tenant: Tenant, cookie: string | null, typed: string | null): Promise<FlowView> {
+    return this.guard(tenant, async () => {
+      const l = await this.load(tenant, cookie);
+      if (!l) return this.invalid(tenant);
+      if (this.timedOut(l.flow)) return this.page(tenant, l, 'timeout');
+      const { flow } = l;
+      if (flow.step !== 'code') return this.render(tenant, l);
+      if (!flow.ecode || !flow.email || flow.eexp === undefined || !flow.eid) {
+        return this.codePage(tenant, l, 'exhausted');
+      }
+      if (flow.eexp <= this.now()) return this.codePage(tenant, l, 'expired_code');
+      // Counted atomically before comparing, so parallel guesses share one budget.
+      const key = this.attemptsKey(tenant, l.secret, flow.eid);
+      const attempts = await this.deps.redis.incr(key);
+      if (attempts === 1) await this.deps.redis.pexpire(key, EMAIL_CODE_SECONDS * 1000);
+      if (attempts > EMAIL_CODE_ATTEMPTS) {
+        delete flow.ecode;
+        delete flow.eexp;
+        await this.save(tenant, l);
+        return this.codePage(tenant, l, 'exhausted');
+      }
+      const code = typedCode(typed);
+      if (!code || !sameCode(flow.ecode, code)) {
+        if (attempts === EMAIL_CODE_ATTEMPTS) {
+          delete flow.ecode;
+          delete flow.eexp;
+          await this.save(tenant, l);
+          return this.codePage(tenant, l, 'exhausted');
+        }
+        return this.codePage(tenant, l, 'wrong_code');
+      }
+      const subject = flow.email;
+      delete flow.ecode;
+      delete flow.eexp;
+      await this.deps.redis.del(key);
+      return this.afterIdentifier(tenant, l, subject);
+    });
+  }
+
+  /**
+   * For the waiting page's script: whether the page would show something else
+   * now. Never applies an outcome; reading the flow page does that.
+   */
+  async status(tenant: Tenant, cookie: string | null): Promise<{ done: boolean }> {
+    const l = await this.load(tenant, cookie);
+    if (!l) return { done: true };
+    if (l.flow.step !== 'handover' || this.timedOut(l.flow)) return { done: true };
+    const deposited = await this.deps.redis.exists(this.outcomeKey(tenant, l.secret));
+    return { done: deposited === 1 };
   }
 
   /** Step 4 and 5: derive (M5), read the record, and decide. */
@@ -451,7 +676,13 @@ export class FlowEngine {
     l.flow.ref = reference;
     l.flow.step = 'handover';
     await this.save(tenant, l);
-    return { kind: 'redirect', location: url };
+    // A form's redirect must stay inside CSP form-action (spec 7.1): a hand-over to
+    // another origin goes through a page that moves on by itself, not a 303.
+    if (originOf(url) === originOf(tenant.publicUrl)) return { kind: 'redirect', location: url };
+    return this.page(tenant, l, 'handover', {
+      method: choice(tenant, method),
+      handoverUrl: url,
+    });
   }
 
   /** From the failure page back to the method choice. */

@@ -8,6 +8,7 @@ import type { Core } from '@herodes/core';
 import { Hono } from 'hono';
 import { notFound } from './http.js';
 import { logError } from './log.js';
+import { registerAssetRoutes } from './routes/assets.js';
 import { registerDacRoutes } from './routes/dac.js';
 import { registerDriverRoutes } from './routes/drivers.js';
 import { registerFlowRoutes } from './routes/flow.js';
@@ -25,6 +26,7 @@ export function createApp(deps: AppDeps): Hono {
   if (deps.core) {
     registerWellKnownRoutes(app, deps.core);
     registerDacRoutes(app, deps.core);
+    registerAssetRoutes(app);
     registerFlowRoutes(app, deps.core);
     registerDriverRoutes(app, deps.core);
   }

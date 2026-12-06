@@ -9,6 +9,7 @@
 //   mock:slow    reports adult `slowMs` after the browser came back
 //   mock:paid    reports adult; declared paid, so it needs a cost cap
 //   mock:zkp     reports adult; declared zkp, EU-certified and double-blind
+//   mock:broken  throws when the session starts (a driver error)
 //
 // Hand-over is a redirect to /t/<tenant>/drivers/mock/complete?ref=<reference>,
 // which reports (except for mock:slow) and sends the browser back to the flow.
@@ -28,6 +29,12 @@ import type {
 export interface MockConfig {
   /** Delay before mock:slow reports. Default 2000 ms. */
   slowMs?: number;
+  /**
+   * Serve the hand-over under another origin of the same server (for example
+   * `http://localhost:8080` next to `http://127.0.0.1:8080`), so tests see a
+   * hand-over that leaves the service's origin, as a real provider's does.
+   */
+  handoverOrigin?: string;
 }
 
 const free = { paid: false, euCertified: false, zkp: false, doubleBlind: false } as const;
@@ -73,6 +80,13 @@ export const MOCK_METHODS: readonly MethodDescriptor[] = [
     label: 'Test: zero-knowledge',
     hint: 'confirms; declared EU-certified, ZKP and double-blind',
   },
+  {
+    id: 'broken',
+    assurance: 'verified',
+    ...free,
+    label: 'Test: broken',
+    hint: 'the driver fails before the hand-over',
+  },
 ];
 
 const OUTCOME: Record<string, Outcome> = {
@@ -82,6 +96,7 @@ const OUTCOME: Record<string, Outcome> = {
   slow: 'adult',
   paid: 'adult',
   zkp: 'adult',
+  broken: 'failed',
 };
 
 /** Sessions live this long in memory. */
@@ -99,11 +114,12 @@ export class MockDriver implements Driver {
   readonly methods = MOCK_METHODS;
   #ctx: DriverContext | null = null;
   #slowMs = 2000;
+  #handoverOrigin: string | null = null;
   readonly #sessions = new Map<string, Session>();
 
   async configure(cfg: unknown, ctx: DriverContext): Promise<void> {
     if (typeof cfg !== 'object' || cfg === null) throw new TypeError('invalid mock configuration');
-    const { slowMs, costCap, ...rest } = cfg as Record<string, unknown>;
+    const { slowMs, costCap, handoverOrigin, ...rest } = cfg as Record<string, unknown>;
     if (Object.keys(rest).length > 0) throw new TypeError('invalid mock configuration');
     if (slowMs !== undefined) {
       if (
@@ -116,6 +132,17 @@ export class MockDriver implements Driver {
       }
       this.#slowMs = slowMs;
     }
+    if (handoverOrigin !== undefined) {
+      if (typeof handoverOrigin !== 'string') throw new TypeError('invalid mock configuration');
+      let origin: string;
+      try {
+        origin = new URL(handoverOrigin).origin;
+      } catch {
+        throw new TypeError('invalid mock configuration');
+      }
+      if (origin !== handoverOrigin) throw new TypeError('invalid mock configuration');
+      this.#handoverOrigin = origin;
+    }
     void costCap; // checked by the core
     this.#ctx = ctx;
   }
@@ -127,13 +154,15 @@ export class MockDriver implements Driver {
   async start(flow: FlowHandle, method: string): Promise<Handover> {
     const ctx = this.#context();
     if (!(method in OUTCOME)) throw new TypeError('unknown mock method');
+    if (method === 'broken') throw new TypeError('mock driver failure');
     const reference = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64url');
     const now = ctx.clock.now();
     for (const [ref, s] of this.#sessions) if (s.until <= now) this.#sessions.delete(ref);
     this.#sessions.set(reference, { method, returnUrl: flow.returnUrl, until: now + SESSION_MS });
+    const url = new URL(ctx.publicUrl(`/complete?ref=${reference}`));
     return {
       kind: 'redirect',
-      url: ctx.publicUrl(`/complete?ref=${reference}`),
+      url: this.#handoverOrigin ? `${this.#handoverOrigin}${url.pathname}${url.search}` : url.href,
       reference,
     };
   }

@@ -49,7 +49,7 @@ export interface TenantConfig {
   feedbackUrl: string | null;
   secretEnv: string;
   signingKeysEnv: string;
-  smtp: { urlEnv: string; from: string } | null;
+  smtp: { urlEnv: string; from: string };
   reverifyDays: number | null;
   inactivityDays: number | null;
   paidBlockDays: number | null;
@@ -59,6 +59,8 @@ export interface TenantConfig {
   secret: Uint8Array;
   /** Resolved from `signingKeysEnv`. */
   signingKeys: SigningKeySet;
+  /** Resolved from `smtp.urlEnv`: an `smtp:` or `smtps:` URL, credentials included. */
+  smtpUrl: string;
 }
 
 export interface TimingConfig {

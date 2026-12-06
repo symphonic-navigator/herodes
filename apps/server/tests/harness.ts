@@ -16,6 +16,7 @@ import { type Db, MongoClient } from 'mongodb';
 import { stringify } from 'yaml';
 import { createApp } from '../src/app.js';
 import { driverRegistry } from '../src/drivers.js';
+import { memoryMailers, type SentMail } from '../src/mailer.js';
 
 export const MONGO_BASE = process.env.TEST_MONGO_URL ?? 'mongodb://127.0.0.1:27017';
 export const REDIS_BASE = process.env.TEST_REDIS_URL ?? 'redis://127.0.0.1:6379';
@@ -68,6 +69,7 @@ export async function baseConfig(): Promise<Json> {
         feedbackUrl: null,
         secretEnv: 'HERODES_ACME_SECRET',
         signingKeysEnv: 'HERODES_ACME_SIGNING_KEYS',
+        smtp: { urlEnv: 'HERODES_ACME_SMTP_URL', from: 'age-check@acme.example' },
         drivers: { mock: { slowMs: 200, costCap: { perDay: 20, perMonth: 300 } } },
         apps: {
           shop: {
@@ -110,6 +112,7 @@ export async function baseEnv(): Promise<Record<string, string>> {
       'base64url',
     ),
     HERODES_ACME_SIGNING_KEYS: JSON.stringify(k.service),
+    HERODES_ACME_SMTP_URL: 'smtp://127.0.0.1:2525',
   };
 }
 
@@ -153,6 +156,17 @@ export interface Harness {
   redisPrefix: string;
   derivations: () => number;
   output: () => string;
+  /** Referer headers the listening server received (with `listen`). */
+  referers: string[];
+  /** Signed answers the token endpoint gave out, oldest first. */
+  answers: string[];
+  /** Mails sent so far, oldest first. */
+  outbox: SentMail[];
+  /** Makes the mailer fail while set. */
+  failMail: (fail: boolean) => void;
+  /** The server's origin: `https://age.example.org`, or `http://127.0.0.1:<port>` when listening. */
+  origin: string;
+  issuer: string;
   /** Flushes this harness's Redis keys, as a Redis restart would. */
   flushRedis: () => Promise<void>;
   stop: () => Promise<void>;
@@ -160,11 +174,37 @@ export interface Harness {
 
 export interface HarnessOptions {
   edit?: (config: Json, env: Record<string, string>) => void;
+  /** Serve over HTTP on a random loopback port (for a real browser). */
+  listen?: boolean;
+}
+
+/** The latest code mailed to an address, or null. */
+export function lastMailedCode(h: Harness, address: string): string | null {
+  for (let i = h.outbox.length - 1; i >= 0; i--) {
+    const m = h.outbox[i] as SentMail;
+    if (m.to === address) return m.text.match(/\b(\d{6})\b/)?.[1] ?? null;
+  }
+  return null;
 }
 
 export async function startHarness(opts: HarnessOptions = {}): Promise<Harness> {
   const config = await baseConfig();
   const env = await baseEnv();
+  let handler: (req: Request) => Response | Promise<Response> = () => new Response(null);
+  const referers: string[] = [];
+  const server = opts.listen
+    ? Bun.serve({
+        port: 0,
+        hostname: '127.0.0.1',
+        fetch: (req) => {
+          const ref = req.headers.get('referer');
+          if (ref) referers.push(ref);
+          return handler(req);
+        },
+      })
+    : null;
+  const origin = server ? `http://127.0.0.1:${server.port}` : ORIGIN;
+  config.publicUrl = origin;
   opts.edit?.(config, env);
   const capture = new Capture();
   capture.start();
@@ -178,7 +218,10 @@ export async function startHarness(opts: HarnessOptions = {}): Promise<Harness> 
   const rawRedis = new Redis(REDIS_BASE, { maxRetriesPerRequest: 3 });
   const clock = new FakeClock(VECTOR_NOW * 1000);
   let derivations = 0;
+  const outbox: SentMail[] = [];
+  let mailFails = false;
   const core = await Core.create({
+    mailer: memoryMailers(outbox, () => mailFails),
     config: loaded,
     drivers,
     redis,
@@ -187,10 +230,17 @@ export async function startHarness(opts: HarnessOptions = {}): Promise<Harness> 
     hooks: { onDerive: () => derivations++ },
   });
   const app = createApp({ version: 'test', core });
-  const fetchApp = async (url: string, init: RequestInit = {}) => app.fetch(new Request(url, init));
+  handler = (req) => app.fetch(req);
+  const issuer = `${origin}/t/acme`;
+  const answers: string[] = [];
+  const fetchApp = async (url: string, init: RequestInit = {}) => {
+    const res = await app.fetch(new Request(url, init));
+    if (url.endsWith('/dac/v1/token') && res.status === 200) answers.push(await res.clone().text());
+    return res;
+  };
   const now = () => seconds(clock);
   const client = createDacClient({
-    issuer: ISSUER,
+    issuer,
     appId: 'shop',
     privateJwk: vectorKeys.app.private_jwk,
     kid: vectorKeys.app.kid,
@@ -200,7 +250,7 @@ export async function startHarness(opts: HarnessOptions = {}): Promise<Harness> 
   });
   const k = await testKeys();
   const otherClient = createDacClient({
-    issuer: ISSUER,
+    issuer,
     appId: 'other',
     privateJwk: k.other.privateJwk,
     kid: 'other-1',
@@ -223,8 +273,17 @@ export async function startHarness(opts: HarnessOptions = {}): Promise<Harness> 
     redisPrefix,
     derivations: () => derivations,
     output: () => capture.text(),
+    outbox,
+    answers,
+    referers,
+    failMail: (fail) => {
+      mailFails = fail;
+    },
+    origin,
+    issuer,
     flushRedis,
     stop: async () => {
+      server?.stop(true);
       capture.stop();
       await flushRedis();
       await db.dropDatabase();
