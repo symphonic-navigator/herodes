@@ -401,6 +401,7 @@ Decided by Chris on 2026-12-06:
 
 - Answer delivery by code redemption (3.1 step 10).
 - Bun as server runtime (2.1).
+- `eu` profile with a commercial `fallback` until the KIDS Act applies, then `zkpOnly` without fallback (6.2). Why: the DSA guidelines want more than one method today, the EU app is not live everywhere (Austria included), and the strict mode later is one configuration change.
 
 Made in this spec, for Chris's review in the PR:
 
@@ -408,6 +409,6 @@ Made in this spec, for Chris's review in the PR:
 - `confirm_email` request field next to `subject` (DAC 5.1), so an app can have Herodes confirm an address it already knows and still look it up later.
 - **Inactivity expiry for confirmations** (4.3): without a re-verification period, a confirmation nobody used for 730 days expires. Why: every record needs an expiry for M2, a fixed far date would be an arbitrary forced re-verification, and storage limitation (GDPR Art. 5(1)(e)) favours deleting what nobody uses. Price: someone who has not used any of the tenant's apps for two years verifies again. Set `inactivityDays: null` to keep the far date instead.
 - `euCertifiedOnly` and `zkpOnly` profile switches for K1 and K2 (6.2).
-- `fallback` list on profiles for people without the EU app or a wallet (6.2); the `eu` example uses it until the KIDS Act applies, then switches to `zkpOnly` (pending Chris's choice in the thread).
+
 - `complaintContact` as a required tenant setting for K3 (7.3).
 - Cost counters and statistics in MongoDB, `herodes stats` instead of a metrics endpoint (5.4, 5.6).
