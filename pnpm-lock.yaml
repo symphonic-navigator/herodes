@@ -34,6 +34,22 @@ importers:
         specifier: 5.9.3
         version: 5.9.3
 
+  packages/dac-client:
+    dependencies:
+      jose:
+        specifier: 6.3.0
+        version: 6.3.0
+    devDependencies:
+      '@types/bun':
+        specifier: 1.4.5
+        version: 1.4.5
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
   packages/formats:
     dependencies:
       '@noble/ciphers':
