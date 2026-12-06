@@ -122,6 +122,20 @@ export interface FlowDeps {
   derive(tenant: Tenant, app: string, subject: string): Promise<SubjectKeys>;
 }
 
+/** The flow ended (or vanished) while this request was working on it. */
+class FlowGone extends Error {
+  override name = 'FlowGone';
+}
+
+function isLoopbackHttp(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'http:' && (u.hostname === '127.0.0.1' || u.hostname === 'localhost');
+  } catch {
+    return false;
+  }
+}
+
 interface Loaded {
   secret: Uint8Array;
   flow: FlowState;
@@ -183,10 +197,34 @@ export class FlowEngine {
     return `${tenant.prefix}ref:${referenceHandle(tenant.redisKey, driver, reference)}`;
   }
 
-  private async save(tenant: Tenant, l: Loaded): Promise<void> {
+  /**
+   * Writes the flow back, but only while it still exists: a request that loaded
+   * the flow before another one finished it must not bring it back, or the
+   * flow could issue a second code. Throws FlowGone when the flow has ended.
+   */
+  private async save(tenant: Tenant, l: Loaded, create = false): Promise<void> {
     l.flow.touched = this.now();
     const ttl = l.flow.started + FLOW_LIFETIME_SECONDS + FLOW_GRACE_SECONDS - this.now();
-    await putSealed(this.deps.redis, tenant, 'flow', l.secret, l.flow, ttl * 1000);
+    const ok = await putSealed(
+      this.deps.redis,
+      tenant,
+      'flow',
+      l.secret,
+      l.flow,
+      ttl * 1000,
+      create ? 'NX' : 'XX',
+    );
+    if (!ok) throw new FlowGone();
+  }
+
+  /** Runs one browser operation; a flow that ended under it shows the expired-link page. */
+  private async guard(tenant: Tenant, op: () => Promise<FlowView>): Promise<FlowView> {
+    try {
+      return await op();
+    } catch (e) {
+      if (e instanceof FlowGone) return this.invalid(tenant);
+      throw e;
+    }
   }
 
   private async load(tenant: Tenant, cookie: string | null): Promise<Loaded | null> {
@@ -227,16 +265,18 @@ export class FlowEngine {
       touched: now,
     };
     const l = { secret, flow, app };
-    await this.save(tenant, l);
+    await this.save(tenant, l, true);
     return this.page(tenant, l, 'blocking', { setCookie: text });
   }
 
   /** The page of the current step. During a hand-over, this is where a deposited outcome joins the flow. */
   async show(tenant: Tenant, cookie: string | null): Promise<FlowView> {
-    const l = await this.load(tenant, cookie);
-    if (!l) return this.invalid(tenant);
-    if (this.timedOut(l.flow)) return this.page(tenant, l, 'timeout');
-    return this.render(tenant, l);
+    return this.guard(tenant, async () => {
+      const l = await this.load(tenant, cookie);
+      if (!l) return this.invalid(tenant);
+      if (this.timedOut(l.flow)) return this.page(tenant, l, 'timeout');
+      return this.render(tenant, l);
+    });
   }
 
   private async render(tenant: Tenant, l: Loaded): Promise<FlowView> {
@@ -289,7 +329,11 @@ export class FlowEngine {
   }
 
   /** "Confirm my age" on the blocking page (spec 3.1 steps 3 to 6). */
-  async proceed(tenant: Tenant, cookie: string | null): Promise<FlowView> {
+  proceed(tenant: Tenant, cookie: string | null): Promise<FlowView> {
+    return this.guard(tenant, () => this.proceedIn(tenant, cookie));
+  }
+
+  private async proceedIn(tenant: Tenant, cookie: string | null): Promise<FlowView> {
     const l = await this.load(tenant, cookie);
     if (!l) return this.invalid(tenant);
     if (this.timedOut(l.flow)) return this.page(tenant, l, 'timeout');
@@ -354,7 +398,11 @@ export class FlowEngine {
   }
 
   /** The person picks a method (step 6 to 7). */
-  async choose(tenant: Tenant, cookie: string | null, method: string): Promise<FlowView> {
+  choose(tenant: Tenant, cookie: string | null, method: string): Promise<FlowView> {
+    return this.guard(tenant, () => this.chooseIn(tenant, cookie, method));
+  }
+
+  private async chooseIn(tenant: Tenant, cookie: string | null, method: string): Promise<FlowView> {
     const l = await this.load(tenant, cookie);
     if (!l) return this.invalid(tenant);
     if (this.timedOut(l.flow)) return this.page(tenant, l, 'timeout');
@@ -370,6 +418,8 @@ export class FlowEngine {
       returnUrl: `${tenant.issuer}/f/return`,
       requires: { zkp: profile.zkpOnly === true, doubleBlind: profile.doubleBlindOnly === true },
     };
+    // Only the newest attempt's reference can deposit an outcome.
+    await this.dropReference(tenant, l);
     l.flow.method = method;
     let url: string;
     let reference: string;
@@ -380,7 +430,9 @@ export class FlowEngine {
       if (typeof h.reference !== 'string' || h.reference === '' || h.reference.length > 512) {
         throw new TypeError('invalid reference');
       }
-      if (!/^https?:\/\//.test(h.url)) throw new TypeError('invalid hand-over url');
+      if (!h.url.startsWith('https://') && !isLoopbackHttp(h.url)) {
+        throw new TypeError('invalid hand-over url');
+      }
       url = h.url;
       reference = h.reference;
     } catch {
@@ -404,20 +456,29 @@ export class FlowEngine {
 
   /** From the failure page back to the method choice. */
   async methods(tenant: Tenant, cookie: string | null): Promise<FlowView> {
-    const l = await this.load(tenant, cookie);
-    if (!l) return this.invalid(tenant);
-    if (this.timedOut(l.flow)) return this.page(tenant, l, 'timeout');
-    if (l.flow.step === 'failed') {
-      l.flow.step = 'methods';
-      await this.save(tenant, l);
-    }
-    return this.render(tenant, l);
+    return this.guard(tenant, async () => {
+      const l = await this.load(tenant, cookie);
+      if (!l) return this.invalid(tenant);
+      if (this.timedOut(l.flow)) return this.page(tenant, l, 'timeout');
+      if (l.flow.step === 'failed') {
+        l.flow.step = 'methods';
+        await this.save(tenant, l);
+      }
+      return this.render(tenant, l);
+    });
   }
 
   /** Applies a deposited outcome exactly once, or shows the waiting page (S3). */
   private async collect(tenant: Tenant, l: Loaded): Promise<FlowView> {
-    const outcome = await this.deps.redis.getdel(this.outcomeKey(tenant, l.secret));
-    if (outcome !== 'adult' && outcome !== 'not_adult' && outcome !== 'failed') {
+    const deposited = await this.deps.redis.getdel(this.outcomeKey(tenant, l.secret));
+    const [outcome, from] = (deposited ?? '').split(' ');
+    // An outcome counts only from the attempt the flow is waiting for.
+    const current = this.currentReferenceHandle(tenant, l);
+    if (
+      (outcome !== 'adult' && outcome !== 'not_adult' && outcome !== 'failed') ||
+      current === null ||
+      from !== current
+    ) {
       return this.page(tenant, l, 'waiting', {
         ...(l.flow.method ? { method: choice(tenant, l.flow.method) } : {}),
       });
@@ -426,20 +487,24 @@ export class FlowEngine {
     const now = this.now();
     const keys = this.keysOf(l);
     if (outcome === 'adult') {
-      if (keys && l.app.config.rememberConfirmations && l.flow.method) {
-        const m = tenant.methods.get(l.flow.method) as MethodDescriptor;
-        await this.write(tenant, keys, {
-          k: 'c',
-          th: 18,
-          at: now,
-          m: l.flow.method,
-          a: m.assurance,
-          p: l.flow.profile,
-        });
-      }
-      return this.finish(tenant, l, 'confirmed');
+      // The record is written only once this request has claimed the flow's end.
+      return this.finish(tenant, l, 'confirmed', async () => {
+        if (keys && l.app.config.rememberConfirmations && l.flow.method) {
+          const m = tenant.methods.get(l.flow.method) as MethodDescriptor;
+          await this.write(tenant, keys, {
+            k: 'c',
+            th: 18,
+            at: now,
+            m: l.flow.method,
+            a: m.assurance,
+            p: l.flow.profile,
+          });
+        }
+      });
     }
     if (outcome === 'not_adult') {
+      l.flow.step = 'not_adult';
+      await this.save(tenant, l);
       if (keys) {
         const paidDays = tenant.config.paidBlockDays;
         const u = now + BLOCK_SECONDS;
@@ -450,8 +515,6 @@ export class FlowEngine {
           pu !== undefined && pu > u ? { k: 'b', u, pu } : { k: 'b', u },
         );
       }
-      l.flow.step = 'not_adult';
-      await this.save(tenant, l);
       return this.page(tenant, l, 'not_confirmed');
     }
     // failed: nothing is written (spec 3.1 step 9).
@@ -481,6 +544,12 @@ export class FlowEngine {
     await tenant.records.write(keys.lookupId, c, x);
   }
 
+  private currentReferenceHandle(tenant: Tenant, l: Loaded): string | null {
+    if (!l.flow.ref || !l.flow.method) return null;
+    const driverId = l.flow.method.slice(0, l.flow.method.indexOf(':'));
+    return referenceHandle(tenant.redisKey, driverId, l.flow.ref);
+  }
+
   private async dropReference(tenant: Tenant, l: Loaded): Promise<void> {
     if (!l.flow.ref || !l.flow.method) return;
     const driverId = l.flow.method.slice(0, l.flow.method.indexOf(':'));
@@ -490,18 +559,27 @@ export class FlowEngine {
 
   /** "Back to {product}" from any page of a running flow: ends it `not_confirmed` (M1). */
   async back(tenant: Tenant, cookie: string | null): Promise<FlowView> {
-    const l = await this.load(tenant, cookie);
-    if (!l) return this.invalid(tenant);
-    await this.dropReference(tenant, l);
-    return this.finish(tenant, l, 'not_confirmed');
+    return this.guard(tenant, async () => {
+      const l = await this.load(tenant, cookie);
+      if (!l) return this.invalid(tenant);
+      await this.dropReference(tenant, l);
+      return this.finish(tenant, l, 'not_confirmed');
+    });
   }
 
   /** The one way out (step 10): one code, one 303. A finished flow issues no second code. */
-  private async finish(tenant: Tenant, l: Loaded, result: DacResult): Promise<FlowView> {
+  private async finish(
+    tenant: Tenant,
+    l: Loaded,
+    result: DacResult,
+    onClaimed?: () => Promise<void>,
+  ): Promise<FlowView> {
     const { redis } = this.deps;
+    // Deleting the flow is the claim: of concurrent finishers, exactly one deletes it.
     const deleted = await redis.del(sealedKey(tenant, 'flow', l.secret));
     await redis.del(this.outcomeKey(tenant, l.secret));
     if (deleted !== 1) return this.invalid(tenant);
+    await onClaimed?.();
     const answer = await signAnswer(tenant.signer, {
       iss: tenant.issuer,
       aud: l.app.id,
@@ -525,11 +603,13 @@ export class FlowEngine {
    */
   async deposit(tenant: Tenant, driver: string, reference: string, outcome: string): Promise<void> {
     if (typeof reference !== 'string' || reference === '' || reference.length > 512) return;
-    const handle = await this.deps.redis.get(this.referenceKey(tenant, driver, reference));
+    const refHandle = referenceHandle(tenant.redisKey, driver, reference);
+    const handle = await this.deps.redis.get(`${tenant.prefix}ref:${refHandle}`);
     if (!handle) return;
+    // The outcome names the attempt it belongs to by its reference handle, never the reference.
     await this.deps.redis.set(
       `${tenant.prefix}out:${handle}`,
-      outcome,
+      `${outcome} ${refHandle}`,
       'PX',
       (FLOW_LIFETIME_SECONDS + FLOW_GRACE_SECONDS) * 1000,
       'NX',

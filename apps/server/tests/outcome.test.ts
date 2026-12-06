@@ -146,3 +146,51 @@ describe('Redis restart mid-flow (Review Focus 3)', () => {
     expect(res.headers.get('location')).toBeNull();
   });
 });
+
+describe('one flow, one code (concurrent requests in one browser)', () => {
+  test('Back and a method choice at the same time: the flow is not brought back', async () => {
+    const run = await startFlow(h, { subject: 'email:race@example.org' });
+    await run.b.post('/t/acme/f/continue');
+    const tenant = h.core.tenant('acme');
+    if (!tenant) throw new Error('no tenant');
+    const cookie = run.b.cookie().split('=')[1] ?? '';
+    // Both load the flow before either writes: `choose` needs more round trips,
+    // so `back` finishes the flow while `choose` is still working on its copy.
+    const [chosen, back] = await Promise.all([
+      h.core.flows.choose(tenant, cookie, 'mock:pass'),
+      h.core.flows.back(tenant, cookie),
+    ]);
+    expect(back.kind).toBe('redirect');
+    const codes = [back.kind === 'redirect' ? back.location : null];
+    if (chosen.kind === 'redirect') {
+      await run.b.get(chosen.location);
+      const ret = await run.b.get('/t/acme/f/return');
+      codes.push(codeFrom(ret));
+    }
+    expect(codes.filter((c) => c !== null).length).toBe(1);
+  });
+
+  test('only the newest attempt deposits: an earlier reference is dropped', async () => {
+    const before = await records();
+    const run = await startFlow(h, { subject: 'email:attempts@example.org' });
+    await run.b.post('/t/acme/f/continue');
+    const first = await run.b.post('/t/acme/f/method', { method: 'mock:fail' });
+    const firstComplete = first.headers.get('location') as string;
+    const firstRef = new URL(firstComplete).searchParams.get('ref');
+    const tenant = h.core.tenant('acme');
+    if (!tenant) throw new Error('no tenant');
+    // The first attempt fails technically, the person tries mock:pass.
+    await h.core.report(tenant, 'mock', firstRef as string, 'failed');
+    const failed = await run.b.get('/t/acme/f/return');
+    expect(await failed.text()).toContain('That didn&#39;t work.');
+    const second = await run.b.post('/t/acme/f/method', { method: 'mock:pass' });
+    // The old reference reports late: dropped.
+    await h.core.report(tenant, 'mock', firstRef as string, 'not_adult');
+    const waiting = await run.b.get('/t/acme/f/return');
+    expect(await waiting.text()).toContain('Waiting for Test: pass');
+    await run.b.get(second.headers.get('location') as string);
+    const code = codeFrom(await run.b.get('/t/acme/f/return'));
+    expect(await h.client.redeem(code as string, run)).toBe('confirmed');
+    expect(await records()).toBe(before + 1);
+  });
+});

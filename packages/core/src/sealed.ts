@@ -33,6 +33,10 @@ export function sealedKey(tenant: Tenant, kind: SealedKind, secret: Uint8Array):
   return `${tenant.prefix}${kind}:${flowHandle(secret)}`;
 }
 
+/**
+ * Stores a sealed entry. `mode` NX creates only, XX replaces only an entry that
+ * still exists; the result says whether the write happened.
+ */
 export async function putSealed(
   redis: Redis,
   tenant: Tenant,
@@ -40,14 +44,18 @@ export async function putSealed(
   secret: Uint8Array,
   value: unknown,
   ttlMs: number,
-): Promise<void> {
-  const blob = sealFlow(value, secret, tenant.id);
-  await redis.set(
-    sealedKey(tenant, kind, secret),
-    Buffer.from(blob),
-    'PX',
-    Math.max(1, Math.ceil(ttlMs)),
-  );
+  mode?: 'NX' | 'XX',
+): Promise<boolean> {
+  const blob = Buffer.from(sealFlow(value, secret, tenant.id));
+  const key = sealedKey(tenant, kind, secret);
+  const px = Math.max(1, Math.ceil(ttlMs));
+  const res =
+    mode === 'NX'
+      ? await redis.set(key, blob, 'PX', px, 'NX')
+      : mode === 'XX'
+        ? await redis.set(key, blob, 'PX', px, 'XX')
+        : await redis.set(key, blob, 'PX', px);
+  return res === 'OK';
 }
 
 function open<T>(blob: Buffer | null, secret: Uint8Array, tenant: Tenant): T | null {

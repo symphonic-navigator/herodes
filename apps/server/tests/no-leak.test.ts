@@ -75,6 +75,13 @@ describe('no leak (S7)', () => {
   test('no marker in output, MongoDB (outside c) or Redis, at any step of a whole flow', async () => {
     const run = await startFlow(h, { subject: SUBJECT, state: STATE });
     markers.add(run.requestJti);
+    const flowSecret = run.b.cookie().split('=')[1] ?? '';
+    expect(flowSecret).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    markers.add(flowSecret);
+    const requestUri = new URL(run.redirectUrl).searchParams.get('request_uri') ?? '';
+    expect(requestUri).toStartWith('urn:dac:request:');
+    markers.add(requestUri);
+    markers.add(requestUri.slice('urn:dac:request:'.length));
     await assertClean('after start');
 
     await run.b.post('/t/acme/f/continue');
@@ -94,7 +101,6 @@ describe('no leak (S7)', () => {
     res = await run.b.get('/t/acme/f/return');
     const code = codeFrom(res) as string;
     markers.add(code);
-    markers.add(run.b.cookie().split('=')[1] ?? 'no-cookie');
     await assertClean('with a code waiting');
 
     expect(await h.client.redeem(code, run)).toBe('confirmed');

@@ -56,3 +56,18 @@ describe('metadata and JWKS (DAC 4.2)', () => {
     }
   });
 });
+
+describe('mock driver gate', () => {
+  test('without HERODES_ENABLE_MOCK_DRIVER a configuration naming mock is refused', async () => {
+    const { loadConfig, ConfigError } = await import('@herodes/core');
+    const { stringify } = await import('yaml');
+    const { driverRegistry } = await import('../src/drivers.js');
+    const { baseConfig, baseEnv } = await import('./harness.js');
+    const text = stringify(await baseConfig());
+    const env = await baseEnv();
+    expect(() => loadConfig(text, env, driverRegistry({}))).toThrow(ConfigError);
+    expect(() =>
+      loadConfig(text, env, driverRegistry({ HERODES_ENABLE_MOCK_DRIVER: 'true' })),
+    ).not.toThrow();
+  });
+});

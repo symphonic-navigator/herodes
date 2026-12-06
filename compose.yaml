@@ -18,6 +18,8 @@ services:
       HERODES_CONFIG: /config/herodes.yaml
       HERODES_MONGO_URL: mongodb://mongo:27017/herodes
       HERODES_REDIS_URL: redis://redis:6379
+      # The example configuration uses only the mock driver, which confirms anyone.
+      HERODES_ENABLE_MOCK_DRIVER: "true"
       HERODES_DEMO_SECRET: ${HERODES_DEMO_SECRET:?set HERODES_DEMO_SECRET in .env}
       HERODES_DEMO_SIGNING_KEYS: ${HERODES_DEMO_SIGNING_KEYS:?set HERODES_DEMO_SIGNING_KEYS in .env}
     volumes:

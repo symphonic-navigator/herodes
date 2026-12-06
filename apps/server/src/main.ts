@@ -13,7 +13,7 @@ import { Core, ConfigError as CoreConfigError, loadConfig } from '@herodes/core'
 import { exportJWK, generateKeyPair } from 'jose';
 import { createApp } from './app.js';
 import { connectDb } from './db.js';
-import { driverRegistry } from './drivers.js';
+import { driverRegistry, mockEnabled } from './drivers.js';
 import { ConfigError, readConfigText, readPort, readUrl, readVersion } from './env.js';
 import { notFound } from './http.js';
 import { logError, logStatic } from './log.js';
@@ -42,7 +42,7 @@ async function generateSigningKey(argv: string[]): Promise<number> {
 }
 
 function checkConfig(env: Env): number {
-  loadConfig(readConfigText(env), env, driverRegistry());
+  loadConfig(readConfigText(env), env, driverRegistry(env));
   logStatic('configuration ok');
   return 0;
 }
@@ -50,13 +50,14 @@ function checkConfig(env: Env): number {
 async function serve(env: Env): Promise<number> {
   const port = readPort(env);
   const version = readVersion(env);
-  const drivers = driverRegistry();
+  const drivers = driverRegistry(env);
   const config = loadConfig(readConfigText(env), env, drivers);
   const mongoUrl = readUrl(env, 'HERODES_MONGO_URL');
   const redis = connectRedis(readUrl(env, 'HERODES_REDIS_URL'));
   const { db } = await connectDb(mongoUrl);
   const core = await Core.create({ config, drivers, redis, db });
   const app = createApp({ version, core });
+  if (mockEnabled(env)) logStatic('mock driver enabled: for development only, it confirms anyone');
   const server = Bun.serve({
     port,
     hostname: '0.0.0.0',

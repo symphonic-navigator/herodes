@@ -3,7 +3,8 @@
 # Example configuration for local development (docs/spec.md 8.1). It serves one
 # tenant `demo` with the mock driver only: no real age check happens. Secrets are
 # never in this file, only the names of the environment variables that hold them
-# (see .env.example). `herodes check-config` validates it.
+# (see .env.example). `herodes check-config` validates it. The mock driver is
+# registered only with HERODES_ENABLE_MOCK_DRIVER=true (compose.yaml sets it).
 #
 # The app `shop` uses the TEST-ONLY key of spec/v1/vectors/keys.json, whose
 # private part is public: never register it anywhere real.

@@ -168,7 +168,7 @@ export async function startHarness(opts: HarnessOptions = {}): Promise<Harness> 
   opts.edit?.(config, env);
   const capture = new Capture();
   capture.start();
-  const drivers = driverRegistry();
+  const drivers = driverRegistry({ HERODES_ENABLE_MOCK_DRIVER: 'true' });
   const loaded = loadConfig(stringify(config), env, drivers);
   const mongo = new MongoClient(MONGO_BASE, { monitorCommands: false });
   await mongo.connect();
@@ -297,12 +297,12 @@ export async function startFlow(
   params: { subject?: string; profile?: string; state?: string; confirmEmail?: string } = {},
   client: DacClient = h.client,
   returnUri = RETURN_URI,
-): Promise<FlowRun & { start: Response }> {
+): Promise<FlowRun & { start: Response; redirectUrl: string }> {
   const state = params.state ?? `state-${crypto.randomUUID()}`;
   const { redirectUrl, requestJti } = await client.startFlow({ returnUri, state, ...params });
   const b = browser(h);
   const start = await b.get(redirectUrl);
-  return { b, requestJti, state, start };
+  return { b, requestJti, state, start, redirectUrl };
 }
 
 /**

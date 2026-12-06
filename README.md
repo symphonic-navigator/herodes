@@ -51,7 +51,7 @@ curl http://127.0.0.1:8080/.well-known/dac/t/demo      # tenant metadata (DAC 4.
 COMPOSE_FILE=compose.yaml:compose.build.yaml docker compose up --build   # build from this checkout
 ```
 
-Commands of the binary so far: `serve` (default), `check-config`, `generate-secret`, `generate-signing-key [--kid k]`, `healthcheck`. The configuration file is `HERODES_CONFIG` (default `/config/herodes.yaml`, format in [docs/spec.md](docs/spec.md) 8.1); MongoDB and Redis come from `HERODES_MONGO_URL` and `HERODES_REDIS_URL`; every secret comes from the environment variables the file names.
+Commands of the binary so far: `serve` (default), `check-config`, `generate-secret`, `generate-signing-key [--kid k]`, `healthcheck`. The configuration file is `HERODES_CONFIG` (default `/config/herodes.yaml`, format in [docs/spec.md](docs/spec.md) 8.1); MongoDB and Redis come from `HERODES_MONGO_URL` and `HERODES_REDIS_URL`; every secret comes from the environment variables the file names. The mock driver confirms anyone, so it exists only with `HERODES_ENABLE_MOCK_DRIVER=true`.
 
 Verify an image signature:
 
