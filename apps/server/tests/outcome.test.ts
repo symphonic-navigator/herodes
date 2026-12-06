@@ -70,7 +70,8 @@ describe('outcome deposit', () => {
     await run.b.get(run.complete);
     const reload = await run.b.get('/t/acme/f/return');
     expect(await reload.text()).toContain('We couldn&#x27;t confirm');
-    expect(await records()).toBe(before + 1);
+    // `not_adult` writes nothing without paidBlockDays (spec 5.3).
+    expect(await records()).toBe(before);
     const code = codeFrom(await run.b.post('/t/acme/f/back'));
     expect(await h.client.redeem(code as string, run)).toBe('not_confirmed');
   });

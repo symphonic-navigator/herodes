@@ -177,15 +177,12 @@ describe('cost cap (spec 5.4)', () => {
 });
 
 describe('paid blocks (spec 5.3)', () => {
-  test('paidBlockDays 7: free methods return after 24 h, paid ones after 7 days', async () => {
+  test('paidBlockDays 7: free methods stay open, paid ones return after 7 days', async () => {
     h.clock.set(at('2027-04-01T10:00:00Z'));
     const subject = 'email:young@example.org';
     expect((await vouchedFlow(h, subject, 'mock:fail')).result).toBe('not_confirmed');
-    // Within 24 hours: blocked.
-    h.clock.advance(DAY_MS - 60_000);
-    expect(await methodsPage(subject)).toContain('You can try again in 24 hours.');
-    // After 24 hours: free methods only.
-    h.clock.advance(120_000);
+    // At once: free methods only, no "try again" page.
+    h.clock.advance(60_000);
     const page = await methodsPage(subject);
     expect(page).toContain('value="mock:pass"');
     expect(page).not.toContain(PAID);

@@ -158,7 +158,7 @@ describe('exits (spec 3.2, M1)', () => {
     await context.close();
   });
 
-  test('not old enough: the page stays until the person clicks back; then blocked', async () => {
+  test('not old enough: the page stays until the person clicks back; free methods stay open', async () => {
     const { context, trail } = await newContext();
     const subject = 'email:too-young-browser@example.org';
     const run = await begin(context, { subject });
@@ -173,12 +173,14 @@ describe('exits (spec 3.2, M1)', () => {
     await click(run.page, 'Back to Acme Shop');
     expect(await returned(trail, run)).toBe('not_confirmed');
 
-    // Blocked: the next flow for the same subject shows the page at once.
+    // Free methods are never blocked (spec 5.3): the next flow offers the choice again,
+    // without the paid methods (paidBlockDays 7 in this suite).
     const again = await begin(context, { subject });
     await click(again.page, 'Confirm my age');
-    expect(await heading(again.page)).toBe("We couldn't confirm that you are 18 or older.");
-    await click(again.page, 'Back to Acme Shop');
-    expect(await returned(trail, again)).toBe('not_confirmed');
+    expect(await heading(again.page)).toBe('How would you like to confirm your age?');
+    expect(await again.page.getByText(/Test: paid/).count()).toBe(0);
+    await click(again.page, /Test: pass/);
+    expect(await returned(trail, again)).toBe('confirmed');
     await context.close();
   });
 
@@ -235,7 +237,7 @@ describe('exits (spec 3.2, M1)', () => {
     await click(first.page, /Test: under 18/);
     await click(first.page, 'Back to Acme Shop');
     expect(await returned(trail, first)).toBe('not_confirmed');
-    // After the 24-hour block, paid methods stay blocked for 7 days.
+    // Free methods are never blocked; paid ones stay blocked for 7 days (paidBlockDays).
     h.clock.advance(25 * 3_600_000);
     const run = await begin(context, { subject, profile: 'paid-only' });
     await click(run.page, 'Confirm my age');

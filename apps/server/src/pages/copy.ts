@@ -101,7 +101,6 @@ export const COPY = {
   notConfirmed: {
     title: 'Not confirmed',
     heading: "We couldn't confirm that you are 18 or older.",
-    retry: 'You can try again in 24 hours.',
     contact: (operator: string) => `If you think this is wrong, contact ${operator}: `,
   },
   noMethod: {

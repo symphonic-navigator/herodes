@@ -146,7 +146,7 @@ MongoDB collection `records_<tenant>`, one document shape for both outcomes:
 - "The day after t" is the UTC midnight that starts the next day, so `t` exactly on midnight gives the following midnight. With both `reverifyDays` and `inactivityDays` null, confirmations expire the day after last use + 3650 days (14).
 - Primitives from `@noble/ciphers` and `@noble/hashes`, as in afuera. Vectors: `packages/formats/vectors/v1/{record,expiry}.json`, written by `scripts/generate-format-vectors.ts` straight from this section without importing the package.
 
-**What M2 achieves and what it does not.** No field is present on one kind and absent on the other, and all records have the same length. The expiry date still differs: a block expires within days, a confirmation in months or years. This does not reach a person: without the tenant secret no record can be tied to an identifier, and whoever has the secret and a candidate address can decrypt the record anyway. What a database dump alone shows is how many blocks were written in the last few days, an aggregate. The inactivity expiry is a change against the brief, see section 14.
+**What M2 achieves and what it does not.** No field is present on one kind and absent on the other, and all records have the same length. The expiry date still differs: a block expires within days, a confirmation in months or years. This does not reach a person: without the tenant secret no record can be tied to an identifier, and whoever has the secret and a candidate address can decrypt the record anyway. What a database dump alone shows is how many blocks were written recently, an aggregate (only with `paidBlockDays`, 5.3). The inactivity expiry is a change against the brief, see section 14.
 
 ### 4.4 Answers
 
@@ -188,7 +188,7 @@ Six digits, uniform random, valid 10 minutes, at most 5 attempts per code, at mo
 
 ### 5.3 Blocks
 
-Only `not_adult` blocks. Free methods are blocked for 24 hours; with the tenant option `paidBlockDays` (off by default, brief 3.4) paid methods stay blocked longer. The block lives in the record (4.3) and is keyed on the identifier, also for vouched identifiers.
+Free methods are never blocked: after `not_adult` the person can start again at once (Chris's decision on the second blue-team review MF1; brief 3.4 had 24 hours). A block on free methods would let an app that vouches for a subject see a recent `not_adult` on the hosted pages, and another address bypasses it anyway. Only the tenant option `paidBlockDays` (off by default) writes a block, and only for paid methods: a record `{k: "b", u: <now>, pu: <now + paidBlockDays>}`, keyed on the identifier, also for vouched identifiers. Without it, `not_adult` writes nothing. A technical failure or an age estimate below the threshold never blocks (3.1 step 9, 6.5).
 
 ### 5.4 Cost cap
 
@@ -424,8 +424,8 @@ Test-first per brief 8. Beyond unit tests per package:
 - **Lookup oracle** (S2): an app learns whether a subject it names is confirmed. Rate-limited, counted.
 - **Expiry dates** (4.3): a dump shows how many blocks are recent.
 - **Wallet availability**: where no national solution exists yet, the `eu` profile has nothing to offer; S8 makes this visible instead of silent.
-- **"Recently failed" for vouching apps** (second blue-team review MF1): an app that vouches for a subject and drives the hosted pages itself sees the blocked page instead of the method choice while the subject is blocked (24 hours, or `paidBlockDays` for paid methods), so it can learn of a recent `not_adult`. The lookup endpoint hides this; the flow cannot fully. Open for Chris's decision.
-- **Deleting one's own block** (crypto review M2): deletion removes a block too, so the person can retry at once. Open with the item above.
+- **"Recently failed" for vouching apps** (second blue-team review MF1): resolved by dropping the block on free methods (5.3). With `paidBlockDays` set, an app that vouches for a subject and drives the hosted pages itself sees fewer methods while the paid block lasts, so it can learn of a recent `not_adult`; keep `paidBlockDays` off unless that price is acceptable.
+- **Deleting one's own block** (crypto review M2): only a paid block exists, and deletion removes it; another address is a bypass anyway. Accepted.
 - **Code guessing** (crypto review L1): about 15 guesses per hour per address within the code limits; counters reset on restart.
 - **Derivation capacity, restarts, shared NAT**: see `docs/security.md` section 4.
 
