@@ -19,7 +19,14 @@ export {
 } from './client';
 export { metadataUrl, type TenantMetadata } from './discovery';
 export * from './errors';
+export {
+  type GateAccount,
+  type GateDecision,
+  type GatePolicy,
+  gateDecision,
+} from './gate';
 export { type JtiStore, MemoryJtiStore } from './jti';
+export { generateAppKey } from './keygen';
 export {
   ANSWER_LIFETIME_SECONDS,
   REQUEST_LIFETIME_SECONDS,
