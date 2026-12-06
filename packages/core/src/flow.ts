@@ -43,7 +43,7 @@ import { type BlockingVariant, consumeRequest } from './par.js';
 import { codeAllowed, type RateLimiter } from './ratelimit.js';
 import { getSealed, newSecret, putSealed, sealedKey, secretFrom } from './sealed.js';
 import type { StatEvent, Stats } from './stats.js';
-import { readRecord, type SubjectKeys } from './subject.js';
+import { confirmationCounts, readRecord, type SubjectKeys } from './subject.js';
 import type { AppRuntime, Tenant } from './tenant.js';
 
 /** Absolute lifetime of a flow and its idle limit (spec 3.3). */
@@ -691,7 +691,12 @@ export class FlowEngine {
     l.flow.ck = toBase64Url(keys.contentKey);
     const now = this.now();
     const record = await readRecord(tenant, keys, now);
-    if (record?.content.k === 'c' && l.app.config.rememberConfirmations) {
+    const profile = l.app.config.profiles[l.flow.profile];
+    if (
+      record?.content.k === 'c' &&
+      l.app.config.rememberConfirmations &&
+      confirmationCounts(profile, record.content)
+    ) {
       const r = tenant.config.reverifyDays;
       const due = r !== null && record.content.at + r * DAY <= now;
       if (!due) {

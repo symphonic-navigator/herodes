@@ -6,6 +6,7 @@
 // confirmed by code. `onDerive` lets tests count the runs.
 
 import {
+  type ConfirmedContent,
   type DerivedKeys,
   deriveKeys,
   identifierInput,
@@ -13,6 +14,7 @@ import {
   type RecordContent,
   scopeFor,
 } from '@herodes/formats';
+import type { ProfileConfig } from './config/types.js';
 import type { Semaphore } from './semaphore.js';
 import type { Tenant } from './tenant.js';
 
@@ -57,4 +59,21 @@ export async function readRecord(
   } catch {
     return null;
   }
+}
+
+/**
+ * Whether a stored confirmation counts for this profile: only if the profile
+ * offers the method it came from, in `methods` or `fallback` (spec 3.1 step 5).
+ * So `euCertifiedOnly`, `zkpOnly` and `doubleBlindOnly` also limit which past
+ * confirmations are accepted, not only which methods are shown, and removing
+ * a method from a profile retires the confirmations it produced there. One
+ * that does not count is treated as absent: the person verifies again, and
+ * the new confirmation replaces it.
+ */
+export function confirmationCounts(
+  profile: ProfileConfig | undefined,
+  content: RecordContent,
+): content is ConfirmedContent {
+  if (content.k !== 'c' || !profile) return false;
+  return profile.methods.includes(content.m) || (profile.fallback ?? []).includes(content.m);
 }

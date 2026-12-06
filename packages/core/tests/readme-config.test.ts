@@ -29,7 +29,10 @@ function keys(node: unknown, out: Set<string>): void {
 }
 
 describe('README configuration table', () => {
-  const section = readme.slice(readme.indexOf('## Configuration'), readme.indexOf('## Running locally'));
+  const section = readme.slice(
+    readme.indexOf('## Configuration'),
+    readme.indexOf('## Running locally'),
+  );
   const names = new Set<string>();
   keys(schema, names);
 

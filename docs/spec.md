@@ -74,7 +74,7 @@ The host name is neutral and is never committed: docs and tests use `age.example
    Codes per S1 (5.2).
 4. **Derive (M5).** Only now, with an identifier that is authenticated (code confirmed, or vouched by a verified app signature), Herodes runs the derivation (4.2) under the derivation semaphore and reads the record.
 5. **Existing record.**
-   - Confirmed and not due for re-verification: the flow ends `confirmed`.
+   - Confirmed, not due for re-verification, and from a method the flow's profile offers (`methods` or `fallback`): the flow ends `confirmed`. A confirmation from a method the profile does not offer counts as absent, so `euCertifiedOnly`, `zkpOnly` and `doubleBlindOnly` also limit which past confirmations are accepted, and removing a method from a profile retires the confirmations it produced there (milestone 11 review). Lookups apply the same rule with the app's default profile.
    - Blocked: the "not confirmed" page with the remaining time; the flow ends `not_confirmed` when the person follows its link.
 6. **Method choice.** The methods of the profile, in profile order, minus paid methods while the cost cap is reached or the person's paid block runs (5.4, 5.5). An empty list shows the "try again tomorrow" page (S8). A single method is still shown as a choice: the person should see what is about to happen.
 7. **Hand-over.** The driver starts a session at the proof source and returns a hand-over: a redirect (Yoti, Didit) or a wallet presentation (same-device deep link and cross-device QR, both offered; the device decides only which is shown first, per Chris's decision in brief 3.1).
