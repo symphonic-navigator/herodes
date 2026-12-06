@@ -16,6 +16,7 @@ beforeAll(async () => {
         tenants: { acme: { apps: { shop: { profiles: Record<string, unknown> } } } };
       };
       c.tenants.acme.apps.shop.profiles.strict = { euCertifiedOnly: true, methods: ['mock:zkp'] };
+      c.tenants.acme.apps.shop.profiles.failing = { methods: ['mock:fail'] };
     },
   });
 });
@@ -66,5 +67,16 @@ describe('confirmations are bound to the profile that accepts their method', () 
     expect(await firstStep(subject, 'all')).toBe('methods');
     // Lookups name no profile: the app's default profile ('all') decides.
     expect(await h.client.lookup(subject)).toBe('not_confirmed');
+  });
+
+  test('a not_adult result does not replace a live confirmation (blue team SF5)', async () => {
+    const subject = 'email:keeps@example.org';
+    expect((await vouchedFlow(h, subject, 'mock:pass')).result).toBe('confirmed');
+    // In a profile the confirmation does not count for, a check says "not old enough".
+    expect(await confirmIn(subject, 'failing', 'mock:fail').catch(() => 'not_confirmed')).toBe(
+      'not_confirmed',
+    );
+    expect(await h.client.lookup(subject)).toBe('confirmed');
+    expect(await firstStep(subject, 'all')).toBe('confirmed');
   });
 });

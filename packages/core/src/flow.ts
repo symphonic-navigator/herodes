@@ -930,7 +930,12 @@ export class FlowEngine {
     if (outcome === 'not_adult') {
       l.flow.step = 'not_adult';
       await this.save(tenant, l);
-      if (keys) {
+      // A live confirmation stays (second blue-team review SF5): one failed check, for
+      // example a document an adult's camera could not read, must not undo it for every
+      // app of the tenant, and an app vouching for someone else's subject must not be
+      // able to wipe it. The flow still ends `not_confirmed`.
+      const existing = keys ? await readRecord(tenant, keys, now) : null;
+      if (keys && existing?.content.k !== 'c') {
         const paidDays = tenant.config.paidBlockDays;
         const u = now + BLOCK_SECONDS;
         const pu = paidDays !== null ? now + paidDays * DAY : undefined;
