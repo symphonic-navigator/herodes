@@ -4,7 +4,7 @@ This document describes what a Herodes installation processes, so an operator ca
 
 ## 1. Purpose and roles
 
-**Purpose.** Establish, for the operator's own services ("apps"), whether the person behind an identifier is at least 18, so the operator can keep minors out of adult-only services as EU and national law on protecting minors online requires (the DSA Art. 28 and the Commission's guidelines; national rules; the proposed EU KIDS Act). Herodes answers one bit per check: `confirmed` or `not_confirmed`.
+**Purposes.** (1) Establish, for the operator's own services ("apps"), whether the person behind an identifier is at least 18, so the operator can keep minors out of adult-only services, as EU and national law on protecting minors online asks or will ask (the DSA Art. 28 and the Commission's guidelines for online platforms; national rules; the proposed EU KIDS Act); (2) remember the result so the person need not repeat it; (3) protect the service against abuse and runaway costs; (4) aggregate daily statistics. Herodes answers one bit per check: `confirmed` or `not_confirmed`.
 
 **Roles.**
 
@@ -12,6 +12,7 @@ This document describes what a Herodes installation processes, so an operator ca
 |---|---|---|
 | The operator (a tenant) | Controller | Everything below, inside its own installation. One installation can hold several tenants; each is a separate legal entity with separate keys and collections (spec 2.3). |
 | The operator's apps | Part of the controller (same legal entity as the tenant) | The one-bit answer, signed, for a subject the app named or the person confirmed. |
+| The installation's operator, if it is not the tenant (one installation hosting several companies) | Processor of each tenant: a data processing agreement per tenant, with the hosting provider and the SMTP provider as sub-processors | Everything below for that tenant |
 | Hosting provider of the server | Processor of the operator | Everything on the machine; see residual risks in [security.md](security.md). |
 | SMTP provider of the tenant | Processor | The email address and the code mail for each code sent. |
 | Yoti, Didit (only if configured) | Processor of the operator, or independent controller as their own terms say; check and sign their DPA | What their hosted flow collects from the person (document, selfie, app data) under their own notice. Herodes receives only the result and their session id. |
@@ -27,7 +28,7 @@ People who want to use one of the operator's adult-only apps, including minors w
 | Data | Where | How long | Form |
 |---|---|---|---|
 | Identifier: email address, the app's account id, or a provider subject (spec 4.1) | Redis, inside the sealed flow state | The flow: at most 30 minutes (plus 30 minutes for the end page) | Encrypted under a key derived from the browser's flow cookie; Redis has no persistence |
-| Email address and code | SMTP provider; Redis (code, sealed) | Code: 10 minutes; mail: the SMTP provider's retention | The mail contains only the code and the copy of `docs/copy.md` |
+| Email address and code | SMTP provider; Redis (code, sealed) | Code: 10 minutes; mail: the SMTP provider's retention | The mail contains the code and the copy of `docs/copy.md`, which names the product: the SMTP provider learns which service the person uses. Choose an EU provider with a short retention |
 | Record per identifier: `confirmed` (threshold 18, time, method, assurance, profile) or `blocked` (until when) | MongoDB `records_<tenant>` | Confirmed: until `reverifyDays` after the check or `inactivityDays` after last use (default 730 days); blocked: 24 hours, or `paidBlockDays` for paid methods | Key: a 32-byte value derived with Argon2id from the identifier and the tenant secret; content encrypted, padded to a fixed length (spec 4.2, 4.3). Without the secret, no record can be tied to a person |
 | Result of the proof source: `adult`, `not_adult` or `failed` | Memory, Redis (sealed, under a keyed hash of the provider's session id) | Until the flow ends | No evidence: no date of birth, document, image, name or raw wallet presentation reaches the core (hard rule 1) |
 | Provider session id (Yoti, Didit), verifier transaction id | Process memory; Redis as keyed hash | Until the attempt ends, at most 30 minutes | Didit sessions are deleted at Didit once the attempt ends |
@@ -41,7 +42,9 @@ Not processed by Herodes at all: date of birth, age, name, document data, face i
 
 ## 4. Legal basis (to be decided by the operator)
 
-Typically Art. 6(1)(c) GDPR (legal obligation) where a law obliges the operator to verify age (national rules on pornography or gambling; the KIDS Act once applicable), otherwise Art. 6(1)(f) (legitimate interest in keeping minors out of an adult-only service, which the DSA Art. 28 and the Commission's guidelines support). Storing the confirmation so that the person does not verify again rests on the same basis; apps that must not remember (AGCOM 96/25 in Italy) set `rememberConfirmations: false`. The operator records the choice in the DPIA.
+Art. 6(1)(c) GDPR (legal obligation) only where a law actually binds the operator to verify age: national rules on pornography or gambling, later the KIDS Act. The DSA Art. 28 binds only online platforms, and micro and small enterprises are exempt from it today (Art. 19), so for many small operators it is not a legal obligation yet. Otherwise Art. 6(1)(b) (the service is offered to adults only under its terms) or Art. 6(1)(f) (legitimate interest in keeping minors out of an adult-only service, which the Commission's guidelines support).
+
+**Art. 9.** Face age estimation (Yoti, Didit) processes face images at the provider. Estimation without identification is mostly not treated as biometric data "for the purpose of uniquely identifying" a person, but liveness and document matching come close. Assess it in the DPIA, or leave estimation out of the profiles. Storing the confirmation so that the person does not verify again rests on the same basis; apps that must not remember (AGCOM 96/25 in Italy) set `rememberConfirmations: false`. The operator records the choice in the DPIA.
 
 ## 5. Recipients
 
@@ -63,7 +66,7 @@ The operator must handle complaints through that contact, by a human, and must b
 | Right | How |
 |---|---|
 | Information (Art. 13) | The operator's privacy notice, linked from the app. Herodes's hosted pages name the operator (`operator`) and the complaint contact. |
-| Access (Art. 15) | The operator can find a record only with the identifier: ask for it, then use the deletion page's lookup or `herodes delete` (which says nothing either way). A dedicated read command is not part of 0.1.0; the record holds only what section 3 lists. |
+| Access (Art. 15) | Herodes has no command that prints a record (spec 8.2). Answer from this document: for a given address, Herodes holds at most one record, which says either "confirmed at least 18 on <date> with <method>, profile <name>" or "blocked until <date>", plus nothing else; an app can tell the person the current result with a lookup. A command that shows one record to the operator is a candidate for a later release. |
 | Erasure (Art. 17) | Self-service at `/t/<tenant>/delete` (address and code), the app through DAC `delete`, the operator with `herodes delete`. Backups: see section 8. |
 | Rectification (Art. 16) | A wrong result is corrected by deleting the record and verifying again. |
 | Objection (Art. 21) | Where the basis is Art. 6(1)(f): the person can delete the record and not use the service. |

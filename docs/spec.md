@@ -424,6 +424,10 @@ Test-first per brief 8. Beyond unit tests per package:
 - **Lookup oracle** (S2): an app learns whether a subject it names is confirmed. Rate-limited, counted.
 - **Expiry dates** (4.3): a dump shows how many blocks are recent.
 - **Wallet availability**: where no national solution exists yet, the `eu` profile has nothing to offer; S8 makes this visible instead of silent.
+- **"Recently failed" for vouching apps** (second blue-team review MF1): an app that vouches for a subject and drives the hosted pages itself sees the blocked page instead of the method choice while the subject is blocked (24 hours, or `paidBlockDays` for paid methods), so it can learn of a recent `not_adult`. The lookup endpoint hides this; the flow cannot fully. Open for Chris's decision.
+- **Deleting one's own block** (crypto review M2): deletion removes a block too, so the person can retry at once. Open with the item above.
+- **Code guessing** (crypto review L1): about 15 guesses per hour per address within the code limits; counters reset on restart.
+- **Derivation capacity, restarts, shared NAT**: see `docs/security.md` section 4.
 
 ## 13. Open for the build (brief 7)
 
