@@ -108,7 +108,7 @@ The image is a JVM service (Spring Boot); expect a few hundred MiB and some seco
 
 ## Decision for Chris
 
-**ZKP for the `eu` profile.** Options: (a) ship v0.1.0 with the official verifier, plain mdoc, `zkp: false`, the `eu` example without `zkpOnly` (as spec 6.2 already does while the KIDS Act is a proposal), and add the DC API + ZK route once an official verifier supports it; (b) build the DC API + ZK route now with the experimental community verifier. Recommendation: (a). The KIDS Act is still in committee, the EU app's ZK is not in its production build, and an experimental verifier in the trust path of an age check is the weaker position.
+**ZKP for the `eu` profile.** Options: (a) ship v0.1.0 with the official verifier, plain mdoc, `zkp: false`, the `eu` example without `zkpOnly` (as spec 6.2 already does while the KIDS Act is a proposal), and add the DC API + ZK route once an official verifier supports it; (b) build the DC API + ZK route now with the experimental community verifier. **Chris chose (a) on 2026-12-06.** Reasons: the KIDS Act is still in committee, the EU app's ZK is not in its production build, and an experimental verifier in the trust path of an age check is the weaker position.
 
 ## Sources
 

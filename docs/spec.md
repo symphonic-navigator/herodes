@@ -403,6 +403,7 @@ Decided by Chris on 2026-12-06:
 - Answer delivery by code redemption (3.1 step 10).
 - Bun as server runtime (2.1).
 - `eu` profile with a commercial `fallback` until the KIDS Act applies, then `zkpOnly` without fallback (6.2). Why: the DSA guidelines want more than one method today, the EU app is not live everywhere (Austria included), and the strict mode later is one configuration change.
+- v0.1.0 ships without zero-knowledge proofs (6.4; spike 1A, 2026-12-06): `eudi` methods use the official verifier with plain mdoc presentation of `age_over_18` and declare `zkp: false`; the Digital Credentials API route with a ZK verifier follows once an official verifier supports it. Why: the KIDS Act is still in committee, the EU app's ZK is not in its production build, and an experimental verifier in the trust path is the weaker position.
 
 Made in this spec, for Chris's review in the PR:
 
