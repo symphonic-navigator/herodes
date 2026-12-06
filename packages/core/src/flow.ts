@@ -51,8 +51,6 @@ export const FLOW_LIFETIME_SECONDS = 30 * 60;
 export const FLOW_IDLE_SECONDS = 15 * 60;
 /** A timed-out flow stays readable this much longer, so its page can still send the person back (DAC 6). */
 export const FLOW_GRACE_SECONDS = 30 * 60;
-/** Free methods stay blocked this long after `not_adult` (spec 5.3). */
-export const BLOCK_SECONDS = 24 * 60 * 60;
 const DAY = 86_400;
 /** Paid sessions one flow may start ("Try again" included), spec 5.4. */
 const PAID_PER_FLOW = 2;
@@ -934,16 +932,15 @@ export class FlowEngine {
       // example a document an adult's camera could not read, must not undo it for every
       // app of the tenant, and an app vouching for someone else's subject must not be
       // able to wipe it. The flow still ends `not_confirmed`.
-      const existing = keys ? await readRecord(tenant, keys, now) : null;
-      if (keys && existing?.content.k !== 'c') {
-        const paidDays = tenant.config.paidBlockDays;
-        const u = now + BLOCK_SECONDS;
-        const pu = paidDays !== null ? now + paidDays * DAY : undefined;
-        await this.write(
-          tenant,
-          keys,
-          pu !== undefined && pu > u ? { k: 'b', u, pu } : { k: 'b', u },
-        );
+      // Free methods are never blocked (spec 5.3, Chris's decision on blue MF1 / crypto M2):
+      // a block would let an app that vouches for a subject see a recent `not_adult` on the
+      // flow pages. Only `paidBlockDays` writes a record, and only for paid methods; `u` is
+      // `now`, so free methods stay open.
+      const paidDays = tenant.config.paidBlockDays;
+      if (keys && paidDays !== null) {
+        const existing = await readRecord(tenant, keys, now);
+        if (existing?.content.k !== 'c')
+          await this.write(tenant, keys, { k: 'b', u: now, pu: now + paidDays * DAY });
       }
       return this.page(tenant, l, 'not_confirmed');
     }

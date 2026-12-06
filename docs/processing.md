@@ -29,7 +29,7 @@ People who want to use one of the operator's adult-only apps, including minors w
 |---|---|---|---|
 | Identifier: email address, the app's account id, or a provider subject (spec 4.1) | Redis, inside the sealed flow state | The flow: at most 30 minutes (plus 30 minutes for the end page) | Encrypted under a key derived from the browser's flow cookie; Redis has no persistence |
 | Email address and code | SMTP provider; Redis (code, sealed) | Code: 10 minutes; mail: the SMTP provider's retention | The mail contains the code and the copy of `docs/copy.md`, which names the product: the SMTP provider learns which service the person uses. Choose an EU provider with a short retention |
-| Record per identifier: `confirmed` (threshold 18, time, method, assurance, profile) or `blocked` (until when) | MongoDB `records_<tenant>` | Confirmed: until `reverifyDays` after the check or `inactivityDays` after last use (default 730 days); blocked: 24 hours, or `paidBlockDays` for paid methods | Key: a 32-byte value derived with Argon2id from the identifier and the tenant secret; content encrypted, padded to a fixed length (spec 4.2, 4.3). Without the secret, no record can be tied to a person |
+| Record per identifier: `confirmed` (threshold 18, time, method, assurance, profile) or, only with `paidBlockDays`, `blocked` for paid methods (until when) | MongoDB `records_<tenant>` | Confirmed: until `reverifyDays` after the check or `inactivityDays` after last use (default 730 days); blocked: `paidBlockDays`; without it, a `not_adult` writes nothing | Key: a 32-byte value derived with Argon2id from the identifier and the tenant secret; content encrypted, padded to a fixed length (spec 4.2, 4.3). Without the secret, no record can be tied to a person |
 | Result of the proof source: `adult`, `not_adult` or `failed` | Memory, Redis (sealed, under a keyed hash of the provider's session id) | Until the flow ends | No evidence: no date of birth, document, image, name or raw wallet presentation reaches the core (hard rule 1) |
 | Provider session id (Yoti, Didit), verifier transaction id | Process memory; Redis as keyed hash | Until the attempt ends, at most 30 minutes | Didit sessions are deleted at Didit once the attempt ends |
 | Client IP address | Process memory; Redis only as HMAC under a daily key held in memory | The rate-limit window (at most one hour) | Never logged, never stored in clear; IPv6 reduced to the /64 |
@@ -56,7 +56,7 @@ The operator's own apps (one bit); the processors in section 1. No transfer outs
 
 - the "not confirmed" page says why and names the complaint contact (`complaintContact`, required, spec 7.3);
 - only `not_adult` from a proof source blocks, never a technical failure or an age estimate below the threshold (spec 3.1 step 9, 6.5);
-- a block on free methods lasts 24 hours; the person can try another method (and paid methods unless `paidBlockDays` is set);
+- free methods are never blocked: the person can try again at once, with any method (paid methods only after `paidBlockDays`, if set);
 - the person can delete their record at `/t/<tenant>/delete` at any time.
 
 The operator must handle complaints through that contact, by a human, and must be able to say which method produced the result (the record stores it, readable with the person's identifier).

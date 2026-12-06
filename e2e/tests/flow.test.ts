@@ -235,7 +235,7 @@ describe('exits (spec 3.2, M1)', () => {
     await click(first.page, /Test: under 18/);
     await click(first.page, 'Back to Acme Shop');
     expect(await returned(trail, first)).toBe('not_confirmed');
-    // After the 24-hour block, paid methods stay blocked for 7 days.
+    // Free methods are never blocked; paid ones stay blocked for 7 days (paidBlockDays).
     h.clock.advance(25 * 3_600_000);
     const run = await begin(context, { subject, profile: 'paid-only' });
     await click(run.page, 'Confirm my age');

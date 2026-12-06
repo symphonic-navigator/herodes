@@ -45,7 +45,7 @@ Copy the table of [processing.md](processing.md) section 3 and adjust the values
 - **Why these methods:** […list the profiles and methods; why EU-certified methods first; why a commercial fallback until national solutions exist; why (or why not) age estimation, with its buffer threshold…]. Self-declaration was rejected as insufficient (KIDS Act proposal, recital 50; Commission guidelines).
 - **Why Herodes and not a provider in the app directly:** the app learns one bit and never sees a provider's data; the provider never learns which app asked (for the EU app); evidence is never stored.
 - **Why remember results:** to avoid repeated checks; stored only as an encrypted record under a key derived from the identifier and a secret.
-- **Why blocks:** […24 hours after "not old enough", or none, per the configuration you run…].
+- **Why blocks:** […none (the default: free methods are never blocked), or `paidBlockDays` for paid methods and why…].
 - **Minimisation:** only `age_over_18` is requested from wallets; only a threshold answer from providers; no date of birth, document or image reaches Herodes.
 - **Information and rights:** privacy notice at […privacyUrl…], linked from every hosted page; deletion at `/t/<tenant>/delete`; complaints at […complaintContact…].
 

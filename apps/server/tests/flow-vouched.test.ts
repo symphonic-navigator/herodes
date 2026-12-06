@@ -42,22 +42,21 @@ describe('vouched flow', () => {
     expect((await recordDocs(h)).length).toBe(1);
   });
 
-  test('mock:fail blocks for 24 hours; the block ends after them', async () => {
+  test('mock:fail writes nothing: the next flow looks like a first one (no free block)', async () => {
+    const before = (await recordDocs(h)).length;
     const first = await vouchedFlow(h, 'email:young@example.org', 'mock:fail');
     expect(first.result).toBe('not_confirmed');
     expect(first.pages[1]).toContain('We couldn&#x27;t confirm that you are 18 or older.');
     expect(first.pages[1]).toContain('If you think this is wrong, contact Acme Ltd:');
+    expect((await recordDocs(h)).length).toBe(before);
 
-    h.clock.advance(DAY_MS - 1000);
-    const blocked = await vouchedFlow(h, 'email:young@example.org', 'mock:pass');
-    expect(blocked.result).toBe('not_confirmed');
-    expect(blocked.pages.length).toBe(1);
-    expect(blocked.pages[0]).toContain('You can try again in 24 hours.');
-
-    h.clock.advance(1000);
-    const after = await vouchedFlow(h, 'email:young@example.org', 'mock:pass');
-    expect(after.result).toBe('confirmed');
-    expect(after.pages[0]).toContain('How would you like to confirm your age?');
+    // A vouching app cannot tell a recent `not_adult` from a fresh subject (blue MF1).
+    h.clock.advance(60_000);
+    const again = await vouchedFlow(h, 'email:young@example.org', 'mock:pass');
+    const fresh = await vouchedFlow(h, 'email:fresh@example.org', 'mock:pass');
+    expect(again.result).toBe('confirmed');
+    expect(again.pages[0]).toContain('How would you like to confirm your age?');
+    expect(again.pages[0]?.length).toBe(fresh.pages[0]?.length);
     h.clock.set(VECTOR_NOW * 1000);
   });
 

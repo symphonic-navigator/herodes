@@ -164,10 +164,9 @@ describe('copy (docs/copy.md)', () => {
     expect(html).toContain('How this works: you go to Acme Ltd&#x27;s age check once.');
   });
 
-  test('not-confirmed page: result, retry and the complaint sentence (spec 7.3)', () => {
+  test('not-confirmed page: result and the complaint sentence (spec 7.3)', () => {
     const html = view('not_confirmed');
     expect(html).toContain('We couldn&#x27;t confirm that you are 18 or older.');
-    expect(html).toContain('You can try again in 24 hours.');
     expect(html).toContain('If you think this is wrong, contact Acme Ltd: <a class="');
     expect(html).toContain('href="https://acme.example/contact"');
     const mail = view('not_confirmed', { complaintContact: 'complaints@acme.example' });

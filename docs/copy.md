@@ -123,7 +123,6 @@ You can close this tab once you're done there; we'll take you back to {product}.
 
 ### Not confirmed
 **We couldn't confirm that you are 18 or older.**
-You can try again in 24 hours.
 If you think this is wrong, contact {operator}: {complaint_contact}.
 [Back to {product}]
 

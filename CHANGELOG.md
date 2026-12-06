@@ -10,6 +10,7 @@ Release notes for 0.1.0, the first release: everything below this line. Read [Kn
   - paid sessions are limited per flow (2), per client address (`paidPerClientPerDay`, 10) and per identifier (`paidPerIdentifierPerDay`, 3), so one person cannot use up the cost cap;
   - age estimation asks for threshold 25 by default (`estimationThreshold` on `yoti` and `didit`, 18 to 30); Didit's estimation workflow must have that threshold;
   - a `not_adult` result never replaces a live confirmation;
+  - **free methods are never blocked** after `not_adult` (was 24 hours): the block let an app that vouches for a subject see a recent failure. Only `paidBlockDays` still writes a block, for paid methods; the "not confirmed" page no longer says "try again in 24 hours";
   - subjects with control characters are refused at `par`, `lookup` and `delete`; wallet links are capped at 1024 characters; two tenants may not name the same secret or key variable; uncaught errors are logged by class only; a known-answer test for XChaCha20-Poly1305;
   - mock method `mock:paid-error` (paid, fails) for tests.
 

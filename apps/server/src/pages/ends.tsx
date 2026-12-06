@@ -46,7 +46,6 @@ export function NotConfirmed({ ctx, product }: { ctx: PageContext; product: stri
   return (
     <>
       <Heading>{COPY.notConfirmed.heading}</Heading>
-      <P>{COPY.notConfirmed.retry}</P>
       <P>
         {COPY.notConfirmed.contact(ctx.operator)}
         <Contact value={ctx.complaintContact} />.

@@ -115,9 +115,9 @@ Format, decided by Chris:
 
 Decided by Chris:
 
-- Email code before anything that costs money or effort, unless the app vouches for the identifier (3.1). Chris's view: with a sign-in provider in front, the spam barrier already exists. The IP limit, the 24-hour block (keyed on the identifier) and the cost cap still apply in that case.
+- Email code before anything that costs money or effort, unless the app vouches for the identifier (3.1). Chris's view: with a sign-in provider in front, the spam barrier already exists. The IP limit, the paid block if configured (keyed on the identifier) and the cost cap still apply in that case.
 - IP-based rate limiting on every public endpoint.
-- After a result of "not old enough", that email is blocked for 24 hours. **Only** that result blocks. Aborted flows, technical failures and provider outages do not.
+- ~~After a result of "not old enough", that email is blocked for 24 hours.~~ Changed by Chris after the second blue-team review (MF1): free methods are never blocked, because the block let a vouching app learn of a recent failure. Aborted flows, technical failures and provider outages never blocked.
 
 Per tenant, both configurable:
 

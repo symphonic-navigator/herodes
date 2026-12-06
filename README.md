@@ -74,7 +74,7 @@ One YAML file (`HERODES_CONFIG`, default `/config/herodes.yaml`), validated agai
 | `tenants.<t>.smtp.from` | yes | | Sender address of the code mails. |
 | `tenants.<t>.reverifyDays` | no | `null` | Days after which a confirmation must be repeated, or `null` (off). |
 | `tenants.<t>.inactivityDays` | no | 730 | A confirmation unused this long expires; `null` with `reverifyDays: null` means 3650 days (spec 4.3). |
-| `tenants.<t>.paidBlockDays` | no | `null` | After a `not_adult`, paid methods stay blocked this many days instead of the 24 hours of free ones, or `null` (spec 5.3). |
+| `tenants.<t>.paidBlockDays` | no | `null` | After a `not_adult`, paid methods stay blocked this many days, or `null` (spec 5.3). Free methods are never blocked. |
 | `tenants.<t>.drivers.<driver>` | yes | | Driver configuration (`eudi`, `yoti`, `didit`, `mock`; see below). A driver without configuration is not loaded. |
 | `tenants.<t>.drivers.<driver>.costCap.perDay`, `.costCap.perMonth` | for paid drivers | | Paid sessions per UTC day and month; required for every driver with paid methods (spec 5.4). |
 | `tenants.<t>.apps.<a>` | yes | | An app of the tenant, `[a-z0-9-]{1,32}`. |
@@ -243,7 +243,6 @@ Production follows `:latest`, staging `:prerelease`. Every step, the Environment
 - **No zero-knowledge proofs** (Chris's decision, spec 14): the `eudi` methods use plain mdoc through the official verifier. The proposed KIDS Act Art. 28(3) would require ZKP; the route follows once an official verifier supports it.
 - **`yoti` and `didit` are verified only against provider mocks** written from the public documentation; run `sandbox-commercial.yml` with sandbox keys and check the webhooks on staging before production use. Didit's workflow check rests on an undocumented object shape and fails closed if it is wrong.
 - **The `eudi` sidecars were never started from the build environment** (its network cannot pull their images or reach the trusted lists); run `conformance-eudi.yml` and one real presentation with the EU app on staging before production use.
-- **Failed age estimation does not block** (`failed`, not a 24-hour block); open for Chris's decision.
 - Argon2id parameters are measured on a laptop and a 1-vCPU container, not yet on the production host (`herodes bench-kdf`, spec 4.2).
 
 ## Licenses
