@@ -1,0 +1,19 @@
+{
+  "event_id": "evt-0001",
+  "webhook_type": "status.updated",
+  "timestamp": 1765015320,
+  "created_at": 1765015320,
+  "application_id": "app-0001",
+  "environment": "sandbox",
+  "session_id": "11111111-2222-4333-8444-555555555555",
+  "status": "Approved",
+  "workflow_id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+  "workflow_version": 1,
+  "vendor_data": "reference",
+  "metadata": null,
+  "decision": {
+    "session_id": "11111111-2222-4333-8444-555555555555",
+    "status": "Approved",
+    "score": 100.0
+  }
+}

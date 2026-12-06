@@ -1,0 +1,20 @@
+{
+  "session_id": "11111111-2222-4333-8444-555555555555",
+  "status": "Approved",
+  "workflow_id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+  "vendor_data": "reference",
+  "id_verifications": [
+    {
+      "node_id": "feature_ocr",
+      "status": "Approved",
+      "document_type": "Identity Card",
+      "date_of_birth": "MARKER-1970-01-01",
+      "age": 56,
+      "first_name": "MARKER-NAME-Ada",
+      "front_image": "https://media.didit.example/marker-front.jpg?sig=x"
+    }
+  ],
+  "liveness_checks": [
+    { "node_id": "feature_liveness", "method": "PASSIVE", "score": 97.5, "age_estimation": 54.2 }
+  ]
+}

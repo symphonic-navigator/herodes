@@ -477,13 +477,15 @@ Mock methods: `mock:pass`, `mock:fail` (not adult), `mock:error` (failed), `mock
 
 ### Task 10.1 / 10.2: One driver each
 
+> Done in milestone 10 without sandbox keys: fixtures and provider mocks are written from the documented shapes (marked so in `tests/fixtures/README.md`), Didit's workflow object is a guess, and the manual workflow `sandbox-commercial.yml` checks both drivers against the real sandboxes and uploads recordings once the keys are repository secrets. Replace the fixtures with recordings before the release (milestone 11). Methods added beyond the starting names: `yoti:id-document`, `didit:age-estimation`.
+
 > Note from milestone 6: a redirect hand-over to another origin is shown as the self-advancing "Taking you to {provider}…" page (CSP `form-action`, spec 7.1); drivers need nothing for it. The mock's `handoverOrigin` option is how the e2e tests exercise that path.
 
 **Files:** `packages/driver-{yoti,didit}/src/index.ts`, `tests/fixtures/*.json` (from spike 1B), `tests/driver.test.ts`.
 
 **Interfaces:** Each implements `Driver`; methods per spike finding (`yoti:digital-id`, `yoti:age-estimation`, `didit:id-document` as starting names), all `paid: true`, `euCertified: false`, `zkp: false`, assurance per method.
 
-- [ ] Tests: session creation requests the threshold-only result; webhook with a wrong or missing signature → no state change (brief 6); valid webhook reports exactly one outcome; any evidence field in a fixture response is dropped (the outcome report is the only output, and a no-leak test with a fixture containing a marker date of birth stays green); cost cap reserved before the session is created and the session is not created when the cap is reached. Steps 2–5, commit; open PR "Milestone 10".
+- [x] Tests: session creation requests the threshold-only result; webhook with a wrong or missing signature → no state change (brief 6); valid webhook reports exactly one outcome; any evidence field in a fixture response is dropped (the outcome report is the only output, and a no-leak test with a fixture containing a marker date of birth stays green); cost cap reserved before the session is created and the session is not created when the cap is reached. Steps 2–5, commit; open PR "Milestone 10".
 
 ---
 

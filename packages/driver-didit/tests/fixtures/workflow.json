@@ -1,0 +1,8 @@
+{
+  "uuid": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+  "workflow_label": "Age check",
+  "template": "Age Verification (ISO/IEC 27566-1)",
+  "age_threshold": 18,
+  "is_default": false,
+  "features": ["AGE_VERIFICATION"]
+}

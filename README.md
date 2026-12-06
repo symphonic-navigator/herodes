@@ -4,7 +4,7 @@ Herod ordered the children killed; this service only turns them away. The name i
 
 Herodes is a small self-hosted service that answers one question for any number of apps: **is the person behind this identifier a verified adult?** Apps hand the person to Herodes, Herodes lets them prove their age through a pluggable proof source (EU age verification app, EUDI wallets, Yoti, Didit), keeps only the result, and gives the app a signed `confirmed` or `not_confirmed`. Nothing more.
 
-Status: milestones 0 to 9 of the [plan](docs/plan.md): repository, CI and image; the DAC v1 JSON Schemas and test vectors; the reference client `@herodes/dac-client`; the storage formats v1 (`@herodes/formats`); the core with the whole DAC API (`@herodes/core`): configuration, pushed requests, flows, records, codes, signed answers, lookup and deletion; and the **hosted pages** (React rendered on the server, Tailwind) with email confirmation by code, the blocking page in both variants, method choice, waiting and every exit, tested end to end in Chromium; and **abuse and cost protection**: rate limits (spec 5.1, with the code limit per address across every flow and the deletion page), the mandatory cost cap for paid drivers, paid blocks, daily statistics, the hosted deletion page and the operator CLI; the **conformance suite** `@herodes/dac-conformance`, which checks any DAC service or client against the contract (Herodes passes it, in process and in Chromium), and the **example app**, which puts a sign-up and an existing-account gate behind Herodes; and the first real proof source, the **`eudi` driver** (`@herodes/driver-eudi`): the EU age verification app and EUDI wallets through the official verifier sidecar, same-device and by QR code. The **mock driver** (`@herodes/driver-mock`) serves tests and development. The commercial drivers follow in milestone 10.
+Status: milestones 0 to 10 of the [plan](docs/plan.md): repository, CI and image; the DAC v1 JSON Schemas and test vectors; the reference client `@herodes/dac-client`; the storage formats v1 (`@herodes/formats`); the core with the whole DAC API (`@herodes/core`): configuration, pushed requests, flows, records, codes, signed answers, lookup and deletion; and the **hosted pages** (React rendered on the server, Tailwind) with email confirmation by code, the blocking page in both variants, method choice, waiting and every exit, tested end to end in Chromium; and **abuse and cost protection**: rate limits (spec 5.1, with the code limit per address across every flow and the deletion page), the mandatory cost cap for paid drivers, paid blocks, daily statistics, the hosted deletion page and the operator CLI; the **conformance suite** `@herodes/dac-conformance`, which checks any DAC service or client against the contract (Herodes passes it, in process and in Chromium), and the **example app**, which puts a sign-up and an existing-account gate behind Herodes; and the first real proof source, the **`eudi` driver** (`@herodes/driver-eudi`): the EU age verification app and EUDI wallets through the official verifier sidecar, same-device and by QR code; and the commercial drivers **`yoti`** (`@herodes/driver-yoti`) and **`didit`** (`@herodes/driver-didit`), which so far are verified against provider mocks written from the public documentation only (see below). The **mock driver** (`@herodes/driver-mock`) serves tests and development.
 
 | Document | What it is |
 |---|---|
@@ -18,7 +18,7 @@ Status: milestones 0 to 9 of the [plan](docs/plan.md): repository, CI and image;
 | [packages/dac-conformance/](packages/dac-conformance/README.md) | Conformance suite for DAC services and clients (MIT) |
 | [docs/integration.md](docs/integration.md) | Integrating an app: gates, the five sign-in cases, lookup |
 | [apps/example-app/](apps/example-app/README.md) | Example app with a sign-up and an existing-account gate (MIT) |
-| [config/herodes.example.yaml](config/herodes.example.yaml) | Example configuration (mock driver; `eudi` commented) |
+| [config/herodes.example.yaml](config/herodes.example.yaml) | Example configuration (mock driver; `eudi`, `yoti`, `didit` commented) |
 | [docs/copy.md](docs/copy.md) | Text of the blocking and hosted pages |
 | [docs/reviews/2026-12-06-blue-team.md](docs/reviews/2026-12-06-blue-team.md) | Blue-team review of the brief |
 
@@ -88,6 +88,43 @@ drivers:
 ```
 
 The wallet page shows a QR code first on a desktop and "Open wallet" first on a phone, the other always below. Each attempt opens two sidecar transactions: the QR code's, which Herodes polls, and the same-device one, which the wallet answers by returning to `/t/<tenant>/drivers/eudi/return` and which Herodes reads only with the sidecar's `response_code` and only in the browser whose flow waits on that attempt (the flow cookie names it; the return URL carries no handle of ours, S4). Issuer trust is the sidecar's job: Herodes never sends an `issuer_chain` (the sidecar would trust that instead of its trust sources) and treats any answer from a sidecar in always-accept mode as `failed`. The sidecar needs these settings (`SIDECAR_SETTINGS` in [packages/driver-eudi/src/trust.ts](packages/driver-eudi/src/trust.ts)): `VERIFIER_ALWAYSACCEPTWALLETRESPONSE=false`, `VERIFIER_RESPONSE_MODE=DirectPost`, `VERIFIER_MDOC_REDIRECTURICLIENTIDINDEVICEAUTHHANDOVER=true`, `VERIFIER_MAXAGE=PT30M`, `VERIFIER_PRESENTATIONS_CLEANUP_MAXAGE=PT30M`, `LOGGING_LEVEL_ROOT=ERROR`, plus its public URL, access certificate and trust validator (`VERIFIER_TRUSTVALIDATOR_SERVICEURL`, pointed at the EU AV trusted list): **without a trust validator the sidecar trusts every issuer.** The Komodo stack of milestone 11 wires this up. Open attempts live in the server's memory, like rate limits: run one instance. CI tests against a recorded mock of the sidecar; the manual workflow `conformance-eudi.yml` checks the recording against the real image.
+
+### The commercial drivers `yoti` and `didit` (spec 6.5)
+
+Both are hosted flows: the person is sent to the provider ("Taking you to Yoti…"), and comes back to `/t/<tenant>/drivers/<id>/return`. The provider's signed webhook is only a trigger; the driver then reads the result itself with the API key, so duplicate, late or forged webhooks change nothing, and the browser's return reads it too (for the attempt its flow cookie waits on, never for a handle in the URL). Each asks for the bare "over 18" and nothing else, and every method is paid: a `costCap` is required, and the session is counted before it is created at the provider (spec 5.4). An attempt still open after 30 minutes ends `failed`. Open attempts live in the server's memory: run one instance. Secrets come from the environment variables the configuration names.
+
+| Method | Provider check | `assurance` |
+|---|---|---|
+| `yoti:digital-id` | Yoti app (Digital ID), `age_estimation_allowed: false` | `verified` |
+| `yoti:age-estimation` | Selfie age estimation | `estimated` |
+| `yoti:id-document` | Document scan | `verified` |
+| `didit:id-document` | Workflow "Age Verification (ISO/IEC 27566-1)" | `verified` |
+| `didit:age-estimation` | Workflow "Age Estimation (ISO/IEC 27566-1)" | `estimated` |
+
+None is EU-certified, zero-knowledge or double-blind, so an `euCertifiedOnly`, `zkpOnly` or `doubleBlindOnly` profile can list them only under `fallback`.
+
+```yaml
+drivers:
+  yoti:
+    sdkIdEnv: HERODES_ACME_YOTI_SDK_ID
+    keyEnv: HERODES_ACME_YOTI_KEY
+    notificationKeyEnv: HERODES_ACME_YOTI_NOTIFICATION_KEY   # Yoti's published notification public key (PEM)
+    costCap: { perDay: 20, perMonth: 300 }
+    # apiUrl: https://age.yoti.com/api/v1    serviceUrl: https://age.yoti.com    pollMs: 3000
+  didit:
+    keyEnv: HERODES_ACME_DIDIT_KEY
+    webhookSecretEnv: HERODES_ACME_DIDIT_WEBHOOK_SECRET
+    workflows:                                 # at least one; each must be its ISO/IEC 27566-1 template
+      id-document: 00000000-0000-4000-8000-000000000000
+      age-estimation: 00000000-0000-4000-8000-000000000001
+    costCap: { perDay: 20, perMonth: 300 }
+    # apiUrl: https://verification.didit.me    deleteSessions: true    pollMs: 3000
+```
+
+- **Yoti**: sessions of type `OVER`, threshold 18, one method each (never type `AGE`, which returns the real age); `COMPLETE` with `age` 18 is `adult`, `FAIL` is `not_adult` (for `age-estimation` it is `failed`: an estimate below the threshold does not show that someone is under 18, so it does not block them), `ERROR`, `CANCELLED`, `EXPIRED` are `failed`. The notification goes to `/t/<tenant>/drivers/yoti/notify` and is verified against Yoti's RSA-PSS key in its body (`signature`). Set the key from Yoti's [notifications page](https://developers.yoti.com/age-verification/notifications.md).
+- **Didit**: only the ISO/IEC 27566-1 age templates are accepted, because only they return the decision without personal data. At start the driver reads each workflow from Didit and **refuses to start** unless it is the template of its method with threshold 18 (if Didit cannot be reached at that moment, the server starts anyway and the check runs before the method's first session; no session is created until it passes); a decision that carries anything like a date of birth, age, name, document number or image ends `failed` all the same. Point the webhook destination at `/t/<tenant>/drivers/didit/webhook`; it is verified with `X-Signature-V2` (or `X-Signature`) and `X-Timestamp` (300 s). `Approved` is `adult`, `Declined` `not_adult` (for `age-estimation` `failed`, as with Yoti), `Abandoned` and `Expired` `failed`; `In Review` waits. Once an attempt ends, its Didit session is deleted (`privacy_erasure`); set the shortest retention in the console as well.
+
+**What is verified so far:** no sandbox account existed when these drivers were built, so CI tests them against provider mocks written from the providers' public API reference ([docs/findings/yoti-didit.md](docs/findings/yoti-didit.md)), not recordings. In particular the shape of Didit's workflow object (template name and threshold) is not documented and is a guess; if it is wrong, the server refuses to start with `didit` rather than accept a workflow it cannot check. Before relying on either driver, add the sandbox keys as repository secrets and run the manual workflow `sandbox-commercial.yml` (secrets listed in its header): it runs both drivers against the real sandboxes (sessions, results, Didit's workflow check and session deletion) and uploads what the providers answered, so the fixtures can be replaced by recordings. It cannot receive webhooks, so the webhook signatures are first checked against real providers on a staging server; until then the browser's return and the poll carry the result even if a signature check were wrong.
 
 Verify an image signature:
 

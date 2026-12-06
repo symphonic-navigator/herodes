@@ -83,6 +83,11 @@ Pick one. Each shows us only whether you are 18 or older.
 - EU age verification app
 - {provider} — *check with an ID document or a selfie, handled by {provider}*
 
+*(per method of the commercial drivers, `{provider}` is Yoti or Didit:)*
+- {provider} — *check with the Yoti app, handled by Yoti* (`yoti:digital-id`)
+- {provider} — *check with a selfie, handled by {provider}* (`yoti:age-estimation`, `didit:age-estimation`)
+- {provider} — *check with an ID document, handled by {provider}* (`yoti:id-document`, `didit:id-document`)
+
 *(when the profile has a fallback, below the list:)*
 **Other ways to confirm your age** — no EU age verification app or wallet? 
 - {provider} — *check with an ID document, handled by {provider}*

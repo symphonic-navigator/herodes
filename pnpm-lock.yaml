@@ -45,12 +45,18 @@ importers:
       '@herodes/dac-client':
         specifier: workspace:*
         version: link:../../packages/dac-client
+      '@herodes/driver-didit':
+        specifier: workspace:*
+        version: link:../../packages/driver-didit
       '@herodes/driver-eudi':
         specifier: workspace:*
         version: link:../../packages/driver-eudi
       '@herodes/driver-mock':
         specifier: workspace:*
         version: link:../../packages/driver-mock
+      '@herodes/driver-yoti':
+        specifier: workspace:*
+        version: link:../../packages/driver-yoti
       '@herodes/formats':
         specifier: workspace:*
         version: link:../../packages/formats
@@ -212,6 +218,19 @@ importers:
         specifier: 5.9.3
         version: 5.9.3
 
+  packages/driver-didit:
+    dependencies:
+      '@herodes/core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      '@types/bun':
+        specifier: 1.4.5
+        version: 1.4.5
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
   packages/driver-eudi:
     dependencies:
       '@herodes/core':
@@ -226,6 +245,19 @@ importers:
         version: 5.9.3
 
   packages/driver-mock:
+    dependencies:
+      '@herodes/core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      '@types/bun':
+        specifier: 1.4.5
+        version: 1.4.5
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
+  packages/driver-yoti:
     dependencies:
       '@herodes/core':
         specifier: workspace:*

@@ -37,6 +37,9 @@ tenants:
       mock: { slowMs: 3000, costCap: { perDay: 20, perMonth: 300 } }
       # The EU age verification app and EUDI wallets need the verifier sidecar (README, spec 6.4):
       # eudi: { verifierUrl: http://verifier:8080 }
+      # Commercial providers (README, spec 6.5); secrets come from the named environment variables:
+      # yoti: { sdkIdEnv: HERODES_DEMO_YOTI_SDK_ID, keyEnv: HERODES_DEMO_YOTI_KEY, notificationKeyEnv: HERODES_DEMO_YOTI_NOTIFICATION_KEY, costCap: { perDay: 20, perMonth: 300 } }
+      # didit: { keyEnv: HERODES_DEMO_DIDIT_KEY, webhookSecretEnv: HERODES_DEMO_DIDIT_WEBHOOK_SECRET, workflows: { id-document: 00000000-0000-4000-8000-000000000000 }, costCap: { perDay: 20, perMonth: 300 } }
     apps:
       shop:
         product: Demo Shop

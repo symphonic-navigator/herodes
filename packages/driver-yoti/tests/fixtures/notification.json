@@ -1,0 +1,15 @@
+{
+  "method": "DIGITAL_ID",
+  "result": "COMPLETE",
+  "age": 18,
+  "session_key": "d1234a54-a655-47ed-92d5-ef00dcba0ac3",
+  "reference_id": "reference",
+  "id": "d1234a54-a655-47ed-92d5-ef00dcba0ac3",
+  "timestamp": 1765015320,
+  "notification_url": "https://age.example.org/t/acme/drivers/yoti/notify",
+  "evidence_id": "MARKER-EVIDENCE-7c1f",
+  "state": "COMPLETE",
+  "check_type": "PASSIVE",
+  "sequence_number": 1,
+  "signature": ""
+}

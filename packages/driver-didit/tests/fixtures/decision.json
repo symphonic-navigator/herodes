@@ -1,0 +1,20 @@
+{
+  "session_id": "11111111-2222-4333-8444-555555555555",
+  "session_kind": "user",
+  "session_number": 43762,
+  "session_url": "https://verify.didit.me/en/session/abcdef123456",
+  "status": "Approved",
+  "environment": "sandbox",
+  "workflow_id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+  "workflow_version": 1,
+  "vendor_data": "reference",
+  "metadata": null,
+  "callback": "https://age.example.org/t/acme/drivers/didit/return",
+  "features": ["AGE_VERIFICATION"],
+  "expected_details": null,
+  "contact_details": null,
+  "reviews": [],
+  "created_at": "2026-12-06T10:00:00.000000Z",
+  "expires_at": "2026-12-07T10:00:00.000000Z",
+  "sandbox_scenario": null
+}

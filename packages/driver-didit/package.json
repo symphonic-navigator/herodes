@@ -1,0 +1,23 @@
+{
+  "name": "@herodes/driver-didit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Herodes didit driver: Didit ISO/IEC 27566-1 age workflows (decision only), hosted flow by redirect, result by signed webhook.",
+  "license": "AGPL-3.0-or-later",
+  "exports": {
+    ".": "./src/index.ts",
+    "./provider-mock": "./tests/provider-mock.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "bun test --timeout 30000"
+  },
+  "dependencies": {
+    "@herodes/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "typescript": "5.9.3"
+  }
+}

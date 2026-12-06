@@ -1,0 +1,31 @@
+{
+  "id": "d1234a54-a655-47ed-92d5-ef00dcba0ac3",
+  "sdk_id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+  "account_id": null,
+  "type": "OVER",
+  "callback_url": "https://age.example.org/t/acme/drivers/yoti/return",
+  "callback": { "url": "https://age.example.org/t/acme/drivers/yoti/return", "auto": true },
+  "notification_url": "https://age.example.org/t/acme/drivers/yoti/notify",
+  "cancel_url": "https://age.example.org/t/acme/drivers/yoti/return",
+  "digital_id": {
+    "threshold": 18,
+    "allowed": true,
+    "level": "NONE",
+    "authenticity": "NONE",
+    "attempts": 1,
+    "attempts_remaining": 9
+  },
+  "age": 18,
+  "status": "COMPLETE",
+  "method": "DIGITAL_ID",
+  "reference_id": "reference",
+  "created_at": "2026-12-06T10:00:00Z",
+  "expires_at": "2026-12-06T10:30:00Z",
+  "updated_at": "2026-12-06T10:02:00Z",
+  "evidence_id": "MARKER-EVIDENCE-7c1f",
+  "biometric_consent_required": false,
+  "retry_enabled": false,
+  "resume_enabled": false,
+  "date_of_birth": "MARKER-1970-01-01",
+  "full_name": "MARKER-NAME-Ada"
+}
