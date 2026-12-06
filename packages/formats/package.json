@@ -1,0 +1,25 @@
+{
+  "name": "@herodes/formats",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Herodes storage formats v1: identifier derivation, encrypted records, sealed flow state.",
+  "license": "AGPL-3.0-or-later",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "generate": "bun run ../../scripts/generate-format-vectors.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "bun test --timeout 30000"
+  },
+  "dependencies": {
+    "@noble/ciphers": "2.4.0",
+    "@noble/hashes": "2.4.0"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "hash-wasm": "4.13.0",
+    "typescript": "5.9.3"
+  }
+}
