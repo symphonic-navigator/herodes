@@ -192,10 +192,10 @@
           "minItems": 1,
           "maxItems": 16,
           "items": {
-            "description": "Absolute https URL without fragment, at most 512 characters (flow state is capped, spec 3.3).",
+            "description": "Absolute https URL without fragment, at most 512 characters (flow state is capped, spec 3.3). Plain http only for loopback hosts, for an app in local development.",
             "type": "string",
             "maxLength": 512,
-            "pattern": "^https://[^\\s#]+$"
+            "pattern": "^(https://|http://(127\\.0\\.0\\.1|localhost|\\[::1\\])[:/])[^\\s#]+$"
           }
         },
         "defaultProfile": { "type": "string", "pattern": "^[a-z0-9-]{1,24}$" },
