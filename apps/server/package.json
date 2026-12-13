@@ -24,7 +24,7 @@
     "@herodes/driver-yoti": "workspace:*",
     "@herodes/formats": "workspace:*",
     "hono": "4.13.23",
-    "ioredis": "5.11.1",
+    "ioredis": "6.1.1",
     "jose": "6.3.0",
     "mongodb": "7.10.0",
     "nodemailer": "10.6.4",
