@@ -17,6 +17,6 @@
     "@herodes/server": "workspace:*",
     "@types/bun": "1.4.5",
     "playwright": "1.63.0",
-    "typescript": "5.9.3"
+    "typescript": "7.0.2"
   }
 }
