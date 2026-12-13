@@ -23,7 +23,7 @@
     "@herodes/driver-mock": "workspace:*",
     "@herodes/driver-yoti": "workspace:*",
     "@herodes/formats": "workspace:*",
-    "hono": "4.13.23",
+    "hono": "5.0.1",
     "ioredis": "5.11.1",
     "jose": "6.3.0",
     "mongodb": "7.10.0",
