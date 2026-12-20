@@ -41,7 +41,7 @@ services:
 
   # mongo:8
   mongo:
-    image: mongo@sha256:a387ca714af4a646dc05ae2006998315875726f93be45fe83be5f7076b636afa
+    image: mongo@sha256:798193aa1672bb8afd04afd2d1cca5db88e9f2f4a269215e984fbb9ecebcdee5
     restart: unless-stopped
     command: ["--slowms", "600000"]
     volumes: [mongo-data:/data/db]
