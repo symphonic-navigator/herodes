@@ -18,9 +18,9 @@
     "e2e": "pnpm --filter @herodes/e2e test"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
-    "@noble/ciphers": "2.4.0",
-    "turbo": "2.11.14",
+    "@biomejs/biome": "2.6.11",
+    "@noble/ciphers": "2.5.0",
+    "turbo": "2.11.17",
     "typescript": "5.9.3"
   }
 }
