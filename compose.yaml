@@ -56,7 +56,7 @@ services:
 
   # axllent/mailpit:latest — catches the code mails for local development; never in production.
   mailpit:
-    image: axllent/mailpit@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+    image: axllent/mailpit@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
     restart: unless-stopped
     ports:
       - "127.0.0.1:${HERODES_MAILPIT_PORT:-8025}:8025"
