@@ -49,7 +49,7 @@ services:
 
   # redis:8-alpine; nothing short-lived reaches a disk (spec 2.1).
   redis:
-    image: redis@sha256:87c61606a75b9881ae72965b6c1e3a6d676294877cad108035812c34b06b7434
+    image: redis@sha256:1a83f8503a70bf0197c8a1dbf96a12ade5954714e9170955cc6e9159431b7a71
     restart: unless-stopped
     command: ["redis-server", "--save", "", "--appendonly", "no"]
     logging: { driver: none }
