@@ -15,8 +15,8 @@
     "@herodes/example-app": "workspace:*",
     "@herodes/driver-eudi": "workspace:*",
     "@herodes/server": "workspace:*",
-    "@types/bun": "1.4.5",
-    "playwright": "1.63.0",
+    "@types/bun": "1.5.0",
+    "playwright": "1.66.1",
     "typescript": "5.9.3"
   }
 }
